@@ -11,5 +11,5 @@ const envProvider = import.meta.env["VITE_WALLPAPER_PROVIDER"] as string | undef
 export function resolveWallpaper(customUrl: string | null): string {
   if (customUrl && customUrl.trim().length > 0) return customUrl.trim();
   if (envProvider && envProvider.startsWith("http")) return envProvider;
-  return builtInWallpapers[0].url;
+  return wallpaperAsset.url;
 }
