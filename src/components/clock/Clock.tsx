@@ -23,7 +23,14 @@ export function Clock() {
         {time}
       </div>
       <div className="flex flex-col items-start">
-        <span className="font-medium text-muted-foreground">{date}</span>
+        <a
+          href="https://calendar.google.com"
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-muted-foreground transition-colors hover:text-accent"
+        >
+          {date}
+        </a>
         <span className="mt-2 text-[10px] uppercase tracking-[0.2em] text-muted-foreground/70">
           {zone}
         </span>
