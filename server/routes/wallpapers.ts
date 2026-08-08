@@ -3,7 +3,13 @@ import { createReadStream, statSync } from "fs";
 import path from "path";
 import { Readable } from "stream";
 import { Hono } from "hono";
+import { z } from "zod";
 import { db } from "../db/client.ts";
+import {
+  clearActiveIfMatches,
+  getActiveWallpaperId,
+  setActiveWallpaperId,
+} from "../lib/active-wallpaper.ts";
 import { MAX_WALLPAPER_BYTES, WALLPAPER_CACHE, WALLPAPERS_DIR } from "../lib/paths.ts";
 
 export const wallpapersRouter = new Hono();
@@ -37,6 +43,27 @@ wallpapersRouter.get("/", (c) => {
   return c.json(rows.map(toApi));
 });
 
+wallpapersRouter.get("/active", (c) => {
+  return c.json({ id: getActiveWallpaperId() });
+});
+
+const activeSchema = z.object({
+  id: z.string().min(1).nullable(),
+});
+
+wallpapersRouter.put("/active", async (c) => {
+  const body = activeSchema.safeParse(await c.req.json());
+  if (!body.success) return c.json({ error: "Invalid request" }, 400);
+
+  try {
+    setActiveWallpaperId(body.data.id);
+  } catch {
+    return c.json({ error: "Wallpaper not found" }, 404);
+  }
+
+  return c.json({ id: getActiveWallpaperId() });
+});
+
 wallpapersRouter.get("/:id", (c) => {
   const id = c.req.param("id");
   const row = db.prepare(`SELECT * FROM wallpapers WHERE id = ?`).get(id) as WallpaperRow | undefined;
@@ -68,16 +95,20 @@ wallpapersRouter.post("/", async (c) => {
   const buffer = Buffer.from(await file.arrayBuffer());
   fs.writeFileSync(diskPath, buffer);
 
-  db.prepare(
-    `INSERT INTO wallpapers (id, filename, content_type, size, path)
-     VALUES (@id, @filename, @content_type, @size, @path)`,
-  ).run({
-    id,
-    filename,
-    content_type: file.type,
-    size: file.size,
-    path: filename,
+  const save = db.transaction(() => {
+    db.prepare(
+      `INSERT INTO wallpapers (id, filename, content_type, size, path)
+       VALUES (@id, @filename, @content_type, @size, @path)`,
+    ).run({
+      id,
+      filename,
+      content_type: file.type,
+      size: file.size,
+      path: filename,
+    });
+    setActiveWallpaperId(id);
   });
+  save();
 
   const row = db.prepare(`SELECT * FROM wallpapers WHERE id = ?`).get(id) as WallpaperRow;
   return c.json(toApi(row), 201);
@@ -91,7 +122,12 @@ wallpapersRouter.delete("/:id", (c) => {
   const diskPath = path.join(WALLPAPERS_DIR, row.path);
   if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
 
-  db.prepare(`DELETE FROM wallpapers WHERE id = ?`).run(id);
+  const remove = db.transaction(() => {
+    clearActiveIfMatches(id);
+    db.prepare(`DELETE FROM wallpapers WHERE id = ?`).run(id);
+  });
+  remove();
+
   return c.body(null, 204);
 });
 
