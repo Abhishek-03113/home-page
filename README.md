@@ -25,8 +25,8 @@ make up
 
 | Service | URL |
 | --- | --- |
-| Homepage | http://localhost:37811 |
-| API (via proxy) | http://localhost:37810 |
+| Homepage | http://localhost:4811 |
+| API (via proxy) | http://localhost:4810 |
 
 ```sh
 make down       # stop all containers
@@ -71,8 +71,8 @@ Copy `.env.example` to `.env` before Docker or local API use.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | API listen port inside Docker |
-| `CLIENT_URL` | `http://localhost:37811` | CORS origin for the API |
-| `VITE_API_URL` | `http://localhost:37810` | Companion API base URL (homepage build) |
+| `CLIENT_URL` | `http://localhost:4811` | CORS origin for the API |
+| `VITE_API_URL` | `http://localhost:4810` | Companion API base URL (homepage build) |
 | `VITE_DEFAULT_SEARCH_ENGINE` | `google` | `google`, `duckduckgo`, `bing`, `brave` |
 
 User settings (favourites, wallpaper, search engine, widgets) are stored in

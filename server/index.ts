@@ -6,6 +6,9 @@ import "dotenv/config";
 import { runMigrations } from "./db/migrate.ts";
 import { errorHandler } from "./middleware/error.ts";
 import { healthRouter } from "./routes/health.ts";
+import { favoritesRouter } from "./routes/favorites.ts";
+import { wallpaperAssetsRouter, wallpapersRouter } from "./routes/wallpapers.ts";
+import { faviconAssetsRouter, faviconRouter } from "./routes/favicon.ts";
 
 runMigrations();
 
@@ -17,6 +20,11 @@ app.use("*", errorHandler);
 
 app.get("/", (c) => c.json({ message: "AP3X API" }));
 app.route("/health", healthRouter);
+app.route("/api/favorites", favoritesRouter);
+app.route("/api/wallpapers", wallpapersRouter);
+app.route("/api/favicon", faviconRouter);
+app.route("/api/assets/wallpapers", wallpaperAssetsRouter);
+app.route("/api/assets/favicons", faviconAssetsRouter);
 
 const PORT = Number(process.env.PORT ?? 8787);
 

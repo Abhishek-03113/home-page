@@ -1,0 +1,23 @@
+/** Default favourites shipped with AP3X — seeded once via migration. */
+export const defaultFavorites = [
+  { id: "gpt", title: "ChatGPT", url: "https://chatgpt.com", category: "work", position: 0 },
+  { id: "claude", title: "Claude", url: "https://claude.ai", category: "work", position: 1 },
+  { id: "gh", title: "GitHub", url: "https://github.com", category: "work", position: 2 },
+  { id: "azure", title: "Azure", url: "https://portal.azure.com/", category: "work", position: 3 },
+  { id: "velocity", title: "Velocity", url: "http://localhost:37801/", category: "work", position: 4 },
+  { id: "dev", title: "Dev", url: "http://localhost:5173", category: "work", position: 5 },
+  { id: "wa", title: "WhatsApp", url: "https://web.whatsapp.com", category: "social", position: 6 },
+  { id: "ig", title: "Instagram", url: "https://instagram.com", category: "social", position: 7 },
+  { id: "li", title: "LinkedIn", url: "https://www.linkedin.com/feed/", category: "social", position: 8 },
+  { id: "x", title: "X", url: "https://x.com", category: "social", position: 9 },
+  { id: "yt", title: "YouTube", url: "https://youtube.com", category: "media", position: 10 },
+  { id: "nf", title: "Netflix", url: "https://www.netflix.com", category: "media", position: 11 },
+  { id: "lb", title: "Letterboxd", url: "https://letterboxd.com", category: "media", position: 12 },
+  { id: "chess", title: "Chess.com", url: "https://www.chess.com", category: "media", position: 13 },
+  { id: "lichess", title: "Lichess", url: "https://lichess.org", category: "media", position: 14 },
+  { id: "gmail", title: "Gmail", url: "https://mail.google.com", category: "productivity", position: 15 },
+  { id: "meet", title: "Google Meet", url: "https://meet.google.com", category: "productivity", position: 16 },
+  { id: "calendar", title: "Google Calendar", url: "https://calendar.google.com", category: "productivity", position: 17 },
+  { id: "hn", title: "Hacker News", url: "https://news.ycombinator.com", category: "reading", position: 18 },
+  { id: "rd", title: "Reddit", url: "https://reddit.com", category: "reading", position: 19 },
+] as const;

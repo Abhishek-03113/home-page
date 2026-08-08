@@ -89,16 +89,28 @@ type PanelRestoreProps = {
 
 export function PanelRestore({ side, onRestore }: PanelRestoreProps) {
   const OpenIcon = side === "left" ? PanelLeftOpen : PanelRightOpen;
-  const label = side === "left" ? "Show Station Hub" : "Show Signal Feed";
+  const label = side === "left" ? "Station Hub" : "Signal Feed";
 
   return (
     <button
       type="button"
       onClick={onRestore}
-      aria-label={label}
-      className={`ap3x-panel-restore ap3x-panel-restore-${side}`}
+      aria-label={`Show ${label}`}
+      title={`Show ${label}`}
+      className={[
+        "absolute top-4 z-40",
+        "inline-flex items-center gap-2 border border-glass-border bg-background/90 px-3 py-2.5",
+        "text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground",
+        "shadow-[0_8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]",
+        "backdrop-blur-xl transition-all hover:border-accent/50 hover:bg-background hover:text-accent",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+        side === "left"
+          ? "left-0 rounded-r-full border-l-0 pl-2"
+          : "right-0 flex-row-reverse rounded-l-full border-r-0 pr-2",
+      ].join(" ")}
     >
-      <OpenIcon className="size-3.5" />
+      <OpenIcon className="size-4 shrink-0" aria-hidden />
+      <span>{label}</span>
     </button>
   );
 }

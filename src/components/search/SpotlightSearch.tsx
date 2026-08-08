@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Command as CommandPrimitive } from "cmdk";
 import { Globe, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useFavorites } from "@/queries/favorites";
 import { searchEngines, useSettings, visibleFavorites } from "@/state/settings";
 
 function toDestination(raw: string, engine: string) {
@@ -19,13 +20,11 @@ type SpotlightSearchProps = {
 };
 
 export function SpotlightSearch({ open, onOpenChange }: SpotlightSearchProps) {
-  const { searchEngine, favorites, hiddenFavoriteIds } = useSettings();
+  const { searchEngine } = useSettings();
+  const { data: favorites = [] } = useFavorites();
   const [value, setValue] = useState("");
 
-  const visible = useMemo(
-    () => visibleFavorites(favorites, hiddenFavoriteIds),
-    [favorites, hiddenFavoriteIds],
-  );
+  const visible = useMemo(() => visibleFavorites(favorites), [favorites]);
 
   const query = value.trim().toLowerCase();
   const matchedFavorites = query

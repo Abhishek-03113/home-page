@@ -1,4 +1,3 @@
-import { useMemo, useState, type SyntheticEvent } from "react";
 import { EyeOff, MoreVertical, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
@@ -6,12 +5,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  getFaviconCandidates,
-  isLikelyGenericFavicon,
-  rememberFavicon,
-} from "@/lib/favicon";
-import { deleteFavorite, hideFavorite, type Favorite } from "@/state/settings";
+import { useFavicon } from "@/queries/favicon";
+import { useFavoriteMutations, type Favorite } from "@/queries/favorites";
 
 function initials(fav: Favorite) {
   const words = fav.title.trim().split(/\s+/);
@@ -20,42 +15,15 @@ function initials(fav: Favorite) {
 }
 
 export function FaviconTile({ favorite }: { favorite: Favorite }) {
-  const candidates = useMemo(() => getFaviconCandidates(favorite.url), [favorite.url]);
-  const [index, setIndex] = useState(0);
-  const [failed, setFailed] = useState(false);
-
-  const src = candidates[index];
-
-  const tryNext = () => {
-    if (index + 1 < candidates.length) {
-      setIndex((i) => i + 1);
-      return;
-    }
-    setFailed(true);
-  };
-
-  const handleLoad = (event: SyntheticEvent<HTMLImageElement>) => {
-    const img = event.currentTarget;
-    if (isLikelyGenericFavicon(img)) {
-      tryNext();
-      return;
-    }
-    rememberFavicon(favorite.url, img.currentSrc || img.src);
-  };
+  const { data: iconSrc, isError } = useFavicon(favorite.url);
+  const { update, remove } = useFavoriteMutations();
 
   return (
     <div className="ap3x-fav-tile-wrap">
       <a href={favorite.url} title={favorite.title} className="ap3x-fav-tile group">
         <span className="ap3x-fav-icon-wrap">
-          {src && !failed ? (
-            <img
-              src={src}
-              alt=""
-              loading="lazy"
-              onLoad={handleLoad}
-              onError={tryNext}
-              className="ap3x-fav-icon"
-            />
+          {iconSrc && !isError ? (
+            <img src={iconSrc} alt="" loading="lazy" className="ap3x-fav-icon" />
           ) : (
             <span className="ap3x-fav-initials">{initials(favorite)}</span>
           )}
@@ -81,14 +49,14 @@ export function FaviconTile({ favorite }: { favorite: Favorite }) {
           >
             <DropdownMenuItem
               className="gap-2 text-xs"
-              onSelect={() => hideFavorite(favorite.id)}
+              onSelect={() => update.mutate({ id: favorite.id, patch: { hidden: true } })}
             >
               <EyeOff className="size-3.5 opacity-60" />
               Hide
             </DropdownMenuItem>
             <DropdownMenuItem
               className="gap-2 text-xs text-destructive focus:text-destructive"
-              onSelect={() => deleteFavorite(favorite.id)}
+              onSelect={() => remove.mutate(favorite.id)}
             >
               <Trash2 className="size-3.5 opacity-60" />
               Delete

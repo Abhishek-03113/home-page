@@ -5,17 +5,21 @@ import { Wallpaper } from "@/components/wallpaper/Wallpaper";
 import { SpotlightSearch } from "@/components/search/SpotlightSearch";
 import { SettingsSheet } from "@/components/shell/SettingsSheet";
 import { PanelRail, PanelRestore } from "@/components/shell/PanelRail";
+import { migrateClientPersistence } from "@/lib/client-migration";
+import { hasApi } from "@/lib/api";
 import {
   hydrateSettings,
   useSettings,
   defaultAvatarPath,
   updateSettings,
 } from "@/state/settings";
+import { useQueryClient } from "@tanstack/react-query";
+import { favoritesQueryKey } from "@/queries/favorites";
 import { clampPanelWidth } from "@/hooks/use-resizable-panel";
 import { widgetsForSlot } from "@/widgets/registry";
 import { useIsMobile } from "@/hooks/use-mobile";
 
-const title = "AP3X Workspace — a calm browser homepage";
+const title = "AP3X Workspace";
 const description =
   "A local-first new-tab homepage: clock, calendar, favourite sites, spotlight search and a pluggable signal feed on a liquid-glass surface.";
 
@@ -47,9 +51,17 @@ function Index() {
     rightPanelHidden,
   } = useSettings();
 
+  const queryClient = useQueryClient();
+
   useEffect(() => {
     hydrateSettings();
-  }, []);
+    if (!hasApi) return;
+    void migrateClientPersistence((id) => {
+      updateSettings({ activeWallpaperId: id });
+    }).then(() => {
+      void queryClient.invalidateQueries({ queryKey: favoritesQueryKey });
+    });
+  }, [queryClient]);
 
   const ctx = { openSettings: () => setSettingsOpen(true) };
   const left = widgetsForSlot("left", widgets);
@@ -102,6 +114,13 @@ function Index() {
         data-right-visible={rightVisible ? "true" : "false"}
       >
         <h1 className="sr-only">AP3X Workspace</h1>
+
+        {!isMobile && leftPanelHidden && left.length > 0 && (
+          <PanelRestore side="left" onRestore={() => updateSettings({ leftPanelHidden: false })} />
+        )}
+        {!isMobile && rightPanelHidden && right.length > 0 && (
+          <PanelRestore side="right" onRestore={() => updateSettings({ rightPanelHidden: false })} />
+        )}
 
         {/* Mobile / tablet: stacked left panel */}
         {isMobile && left.length > 0 && (
@@ -212,13 +231,6 @@ function Index() {
           </aside>
         )}
       </main>
-
-      {!isMobile && leftPanelHidden && left.length > 0 && (
-        <PanelRestore side="left" onRestore={() => updateSettings({ leftPanelHidden: false })} />
-      )}
-      {!isMobile && rightPanelHidden && right.length > 0 && (
-        <PanelRestore side="right" onRestore={() => updateSettings({ rightPanelHidden: false })} />
-      )}
 
       <SpotlightSearch open={searchOpen} onOpenChange={setSearchOpen} />
       <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />

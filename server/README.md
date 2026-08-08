@@ -22,10 +22,21 @@ npm run dev
 | --- | --- |
 | `GET /` | Service identity |
 | `GET /health` | Liveness + schema version |
+| `GET /api/favorites` | List favourites |
+| `POST /api/favorites` | Add favourite |
+| `PATCH /api/favorites/:id` | Update favourite |
+| `DELETE /api/favorites/:id` | Delete favourite |
+| `GET /api/wallpapers` | List wallpapers |
+| `POST /api/wallpapers` | Upload wallpaper (multipart) |
+| `GET /api/wallpapers/:id` | Wallpaper metadata |
+| `DELETE /api/wallpapers/:id` | Delete wallpaper |
+| `GET /api/assets/wallpapers/:id` | Serve wallpaper binary |
+| `GET /api/favicon?url=` | Resolve + cache favicon |
+| `GET /api/assets/favicons/:id` | Serve favicon binary |
 
 Default local port: **8787**. SQLite file: `../data/ap3x.db`.
 
-In Docker, the API is reached via the nginx proxy at **http://localhost:37810**
+In Docker, the API is reached via the nginx proxy at **http://localhost:4810**
 (`make up` from the repo root).
 
 ## Env
@@ -36,4 +47,4 @@ In Docker, the API is reached via the nginx proxy at **http://localhost:37810**
 | `CLIENT_URL` | `http://localhost:8080` | CORS origin |
 | `DB_PATH` | `../data/ap3x.db` | SQLite file path |
 
-Frontend wiring (`VITE_API_URL`) is intentionally not connected yet.
+Frontend wiring: set `VITE_API_URL` to the API base (Docker proxy: `http://localhost:4810`, local dev: leave empty to use Vite proxy to `:8787`, or set `http://localhost:8787`).

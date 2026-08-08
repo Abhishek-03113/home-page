@@ -43,5 +43,14 @@ export default async (env: ConfigEnv): Promise<UserConfig> => {
   return {
     ...config,
     plugins: withoutTsconfigPathsPlugin(config.plugins),
+    server: {
+      ...config.server,
+      proxy: {
+        "/api": {
+          target: "http://localhost:8787",
+          changeOrigin: true,
+        },
+      },
+    },
   };
 };

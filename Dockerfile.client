@@ -1,5 +1,6 @@
 # --- build stage -------------------------------------------------------------
 FROM node:22-alpine AS build
+
 WORKDIR /app
 
 COPY package.json package-lock.json* bun.lock* ./
@@ -7,22 +8,28 @@ RUN npm install --no-audit --no-fund
 
 COPY . .
 
-# Optional companion API base URL (baked in at build time).
 ARG VITE_API_URL=
-ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_API_URL=$VITE_API_URL \
+    NITRO_PRESET=node_server
 
-# Build a self-contained Node server output (the Lovable default target is
-# Cloudflare Workers; Docker needs the Node preset).
-ENV NITRO_PRESET=node_server
-RUN npm run build
+RUN npm run build && npm cache clean --force
 
-# --- runtime stage -----------------------------------------------------------
+# --- runtime stage (only Nitro output, no node_modules) ------------------------
 FROM node:22-alpine AS runtime
-WORKDIR /app
-ENV NODE_ENV=production
-ENV PORT=3000
 
-COPY --from=build /app/.output ./.output
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    PORT=3000
+
+RUN addgroup -S ap3x \
+    && adduser -S ap3x -G ap3x \
+    && chown -R ap3x:ap3x /app
+
+COPY --from=build --chown=ap3x:ap3x /app/.output ./.output
+
+USER ap3x
 
 EXPOSE 3000
+
 CMD ["node", ".output/server/index.mjs"]

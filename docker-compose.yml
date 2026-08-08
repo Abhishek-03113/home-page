@@ -6,10 +6,24 @@ services:
     env_file: .env
     environment:
       PORT: 3000
-      CLIENT_URL: ${CLIENT_URL:-http://localhost:37811}
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:4811}
       DB_PATH: /app/data/ap3x.db
+      DATA_PATH: /app/data
     volumes:
-      - ap3x_data:/app/data
+      # Persist SQLite DB + uploaded assets on the host across container restarts/rebuilds.
+      - ./data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
     restart: unless-stopped
 
   homepage:
@@ -17,24 +31,23 @@ services:
       context: .
       dockerfile: Dockerfile.client
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:37810}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4810}
     ports:
-      - "37811:3000"
+      - "4811:3000"
     environment:
       PORT: 3000
     depends_on:
-      - server
+      server:
+        condition: service_healthy
     restart: unless-stopped
 
   server-proxy:
     image: nginx:alpine
     ports:
-      - "37810:80"
+      - "4810:80"
     volumes:
       - ./nginx-api-proxy.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - server
+      server:
+        condition: service_healthy
     restart: unless-stopped
-
-volumes:
-  ap3x_data:
