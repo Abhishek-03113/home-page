@@ -36,10 +36,11 @@ export function MiniCalendar() {
     : "\u00a0";
 
   const shift = (delta: number) =>
-    setCursor((c) => (c ? { ...new Date(c.year, c.month + delta, 1) } && {
-      year: new Date(c.year, c.month + delta, 1).getFullYear(),
-      month: new Date(c.year, c.month + delta, 1).getMonth(),
-    } : c));
+    setCursor((c) => {
+      if (!c) return c;
+      const d = new Date(c.year, c.month + delta, 1);
+      return { year: d.getFullYear(), month: d.getMonth() };
+    });
 
   return (
     <div className="px-8 pb-8">
