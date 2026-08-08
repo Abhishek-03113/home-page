@@ -11,8 +11,8 @@ export function Wallpaper() {
         src={src}
         alt=""
         aria-hidden
-        width={1920}
-        height={1088}
+        width={1524}
+        height={1019}
         className="size-full scale-105 object-cover opacity-40"
       />
       <div className="absolute inset-0 bg-gradient-to-tr from-background via-transparent to-accent/10" />

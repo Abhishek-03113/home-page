@@ -9,10 +9,9 @@ services:
       # Optional — the homepage works fully without any of these.
       # VITE_API_URL: http://api:8787
       # VITE_DEFAULT_SEARCH_ENGINE: duckduckgo
-      # VITE_WALLPAPER_PROVIDER: https://example.com/wallpaper.jpg
     restart: unless-stopped
 
-  # Optional companion API (feeds, wallpapers, private integrations).
+  # Optional companion API (feeds, private integrations).
   # The homepage stays fully usable when this service is absent.
   # api:
   #   build: ./server

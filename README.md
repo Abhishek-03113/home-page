@@ -46,16 +46,19 @@ The container builds the app and serves it with a small Node server on `PORT`
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_API_URL` | Optional companion API for feeds/wallpapers. Unset = local mock data. |
+| `VITE_API_URL` | Optional companion API for feeds. Unset = local mock data. |
 | `VITE_DEFAULT_SEARCH_ENGINE` | `google` (default), `duckduckgo`, `bing`, `brave`. |
-| `VITE_WALLPAPER_PROVIDER` | Absolute image URL used instead of the built-in wallpaper. |
 
 User settings (favourites, wallpaper, search engine, widgets) are stored in
 `localStorage` and never leave the browser.
+
+The default wallpaper is the local file at `public/assets/ap3x-wallpaper.png`.
+Custom wallpapers are uploaded in settings and stored as data URLs in
+`localStorage` — no remote image fetch.
 
 ## Extending
 
 - Widgets are registered in `src/widgets/registry.tsx` and rendered into the
   left/right rails — add one without touching the shell.
 - Feeds implement `FeedProvider` in `src/providers/feeds/types.ts`.
-- Wallpaper sources live in `src/providers/wallpaper/`.
+- Wallpaper resolution is local-first in `src/providers/wallpaper/`.
