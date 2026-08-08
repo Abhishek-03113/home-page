@@ -98,6 +98,115 @@ const migrations: Migration[] = [
       sync();
     },
   },
+  {
+    version: 5,
+    up() {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS signal_sources (
+          id               TEXT PRIMARY KEY,
+          name             TEXT NOT NULL,
+          type             TEXT NOT NULL,
+          enabled          INTEGER NOT NULL DEFAULT 1,
+          config           TEXT NOT NULL DEFAULT '{}',
+          refresh_interval INTEGER NOT NULL DEFAULT 300,
+          last_checked_at  TEXT,
+          last_error       TEXT,
+          created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS signals (
+          id          TEXT PRIMARY KEY,
+          source_id   TEXT NOT NULL REFERENCES signal_sources(id) ON DELETE CASCADE,
+          type        TEXT NOT NULL,
+          title       TEXT NOT NULL,
+          description TEXT,
+          url         TEXT,
+          severity    TEXT,
+          timestamp   TEXT NOT NULL,
+          metadata    TEXT NOT NULL DEFAULT '{}',
+          dedupe_key  TEXT NOT NULL,
+          created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(source_id, dedupe_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS github_repositories (
+          id         TEXT PRIMARY KEY,
+          repo_name  TEXT NOT NULL UNIQUE,
+          enabled    INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_signals_timestamp ON signals(timestamp DESC);
+        CREATE INDEX IF NOT EXISTS idx_signals_source ON signals(source_id);
+      `);
+
+      const insertSource = db.prepare(`
+        INSERT INTO signal_sources (id, name, type, enabled, config, refresh_interval)
+        VALUES (@id, @name, @type, 1, @config, @refresh_interval)
+        ON CONFLICT(id) DO NOTHING
+      `);
+
+      insertSource.run({
+        id: "github",
+        name: "GitHub",
+        type: "github",
+        config: "{}",
+        refresh_interval: 300,
+      });
+      insertSource.run({
+        id: "hacker_news",
+        name: "Hacker News",
+        type: "hacker_news",
+        config: "{}",
+        refresh_interval: 300,
+      });
+    },
+  },
+  {
+    version: 6,
+    up() {
+      db.prepare(
+        `UPDATE signal_sources
+         SET config = @config, last_checked_at = NULL, updated_at = datetime('now')
+         WHERE id = 'hacker_news'`,
+      ).run({ config: JSON.stringify({ limit: 50 }) });
+    },
+  },
+  {
+    version: 7,
+    up() {
+      // HN is live-fetched; drop any previously persisted stories and clear limit config.
+      db.prepare(`DELETE FROM signals WHERE source_id = 'hacker_news'`).run();
+      db.prepare(
+        `UPDATE signal_sources
+         SET config = '{}', last_checked_at = NULL, last_error = NULL, updated_at = datetime('now')
+         WHERE id = 'hacker_news'`,
+      ).run();
+    },
+  },
+  {
+    version: 8,
+    up() {
+      // Persist active wallpaper selection server-side (was browser localStorage only).
+      // Seed from the newest upload so existing custom wallpapers sync across browsers.
+      const existing = db
+        .prepare(`SELECT value FROM meta WHERE key = 'active_wallpaper_id'`)
+        .get() as { value: string } | undefined;
+      if (existing?.value?.trim()) return;
+
+      const newest = db
+        .prepare(`SELECT id FROM wallpapers ORDER BY created_at DESC LIMIT 1`)
+        .get() as { id: string } | undefined;
+      if (!newest) return;
+
+      db.prepare(
+        `INSERT INTO meta (key, value) VALUES ('active_wallpaper_id', @id)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      ).run({ id: newest.id });
+    },
+  },
 ];
 
 /** Safe on a brand-new database file — returns 0 before migration v1 runs. */
