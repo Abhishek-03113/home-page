@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Wallpaper } from "@/components/wallpaper/Wallpaper";
 import { SpotlightSearch } from "@/components/search/SpotlightSearch";
 import { SettingsSheet } from "@/components/shell/SettingsSheet";
-import { hydrateSettings, useSettings } from "@/state/settings";
+import { hydrateSettings, useSettings, defaultAvatarPath } from "@/state/settings";
 import { widgetsForSlot } from "@/widgets/registry";
 
 const title = "AP3X Workspace — a calm browser homepage";
@@ -27,7 +27,7 @@ const RAIL =
 
 function Index() {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { widgets } = useSettings();
+  const { widgets, profileAvatarUrl, profileName } = useSettings();
 
   useEffect(() => {
     hydrateSettings();
@@ -61,18 +61,22 @@ function Index() {
           </aside>
         )}
 
-        <section className="flex flex-col items-center justify-between py-12 lg:col-span-6">
+        <section className="relative flex flex-col items-center lg:col-span-6">
           <button
             onClick={ctx.openSettings}
             aria-label="Open settings"
-            className="grid size-12 place-items-center rounded-full border border-glass-border opacity-30 shadow-xl backdrop-blur-3xl transition-opacity hover:opacity-80"
+            className="absolute top-8 grid size-11 place-items-center rounded-full border border-glass-border opacity-80 shadow-xl backdrop-blur-3xl transition-opacity hover:opacity-100"
           >
-            <span className="size-2 rounded-full bg-foreground" />
+            <img
+              src={profileAvatarUrl ?? defaultAvatarPath}
+              alt={profileName}
+              className="size-9 rounded-full object-cover"
+            />
           </button>
 
-          <SpotlightSearch />
-
-          <div aria-hidden className="h-12" />
+          <div className="flex w-full flex-1 flex-col items-center justify-start px-4 pt-[14vh] sm:pt-[16vh] lg:pt-[18vh]">
+            <SpotlightSearch />
+          </div>
         </section>
 
         {right.length > 0 && (
