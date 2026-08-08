@@ -6,6 +6,9 @@ COPY package.json package-lock.json* bun.lock* ./
 RUN npm install --no-audit --no-fund
 
 COPY . .
+# Build a self-contained Node server output (the Lovable default target is
+# Cloudflare Workers; Docker needs the Node preset).
+ENV NITRO_PRESET=node_server
 RUN npm run build
 
 # --- runtime stage -----------------------------------------------------------
