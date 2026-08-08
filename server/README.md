@@ -41,6 +41,11 @@ npm run dev
 | `POST /api/github/repositories` | Add repo (validates against org) |
 | `PATCH /api/github/repositories/:id` | Enable/disable repo |
 | `DELETE /api/github/repositories/:id` | Remove repo |
+| `GET /api/calendar/google/connect` | Start Google Calendar OAuth |
+| `GET /api/calendar/google/callback` | OAuth callback (stores refresh token) |
+| `POST /api/calendar/google/disconnect` | Remove stored refresh token |
+| `GET /api/calendar/status` | `{ connected: boolean }` |
+| `GET /api/calendar/events` | Today's normalized calendar events |
 
 Default local port: **8787**. SQLite file: `../data/ap3x.db`.
 
@@ -52,11 +57,31 @@ In Docker, the API is reached via the nginx proxy at **http://localhost:4810**
 | Variable | Default (local) | Purpose |
 | --- | --- | --- |
 | `PORT` | `8787` | Listen port (`3000` in Docker) |
-| `CLIENT_URL` | `http://localhost:8080` | CORS origin |
+| `CLIENT_URL` | `http://localhost:8080` | CORS origin + OAuth return URL |
 | `DB_PATH` | `../data/ap3x.db` | SQLite file path |
 | `GITHUB_TOKEN` | — | Server-only GitHub PAT |
 | `GITHUB_ORGANIZATION` | — | Server-only GitHub org |
+| `GOOGLE_CLIENT_ID` | — | Server-only Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | — | Server-only Google OAuth client secret |
+| `GOOGLE_REDIRECT_URI` | — | OAuth callback (must match Google Cloud) |
 
 Repo watchlist is stored in SQLite (`github_repositories`) and managed via the API / Settings UI — not env vars.
+
+### Google Calendar (OAuth)
+
+Uses Google OAuth 2.0 + Calendar API (read-only). No ICS secret address.
+
+1. Create/select a Google Cloud project
+2. Enable **Google Calendar API**
+3. Configure OAuth consent (Internal for Workspace org apps)
+4. Create a Web application OAuth client
+5. Add authorized redirect URI:
+   - Local: `http://localhost:8787/api/calendar/google/callback`
+   - Docker proxy: `http://localhost:4810/api/calendar/google/callback`
+6. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in server env
+
+Connect from **Settings → Calendar**. The server stores only the refresh token in SQLite (`google_calendar_credentials`). Access tokens refresh automatically. Calendar events are never persisted. Tokens are never returned to the browser.
+
+Scope requested: `https://www.googleapis.com/auth/calendar.readonly`
 
 Frontend wiring: set `VITE_API_URL` to the API base (Docker proxy: `http://localhost:4810`, local dev: leave empty to use Vite proxy to `:8787`, or set `http://localhost:8787`).
