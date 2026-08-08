@@ -12,14 +12,17 @@ import { wallpaperAssetsRouter, wallpapersRouter } from "./routes/wallpapers.ts"
 import { faviconAssetsRouter, faviconRouter } from "./routes/favicon.ts";
 import { signalSourcesRouter, signalsRouter } from "./routes/signals.ts";
 import { githubRepositoriesRouter } from "./routes/github.ts";
+import { calendarRouter } from "./routes/calendar.ts";
 import { registerSignalConnector } from "./signals/registry.ts";
 import { githubConnector } from "./signals/connectors/github.ts";
+import { googleCalendarConnector } from "./signals/connectors/google-calendar.ts";
 import { hackerNewsConnector } from "./signals/connectors/hacker-news.ts";
 import { refreshDueSources } from "./signals/engine.ts";
 
 runMigrations();
 
 registerSignalConnector(githubConnector);
+registerSignalConnector(googleCalendarConnector);
 registerSignalConnector(hackerNewsConnector);
 
 const app = new Hono();
@@ -38,6 +41,7 @@ app.route("/api/assets/favicons", faviconAssetsRouter);
 app.route("/api/signals", signalsRouter);
 app.route("/api/signal-sources", signalSourcesRouter);
 app.route("/api/github/repositories", githubRepositoriesRouter);
+app.route("/api/calendar", calendarRouter);
 
 const PORT = Number(process.env.PORT ?? 8787);
 

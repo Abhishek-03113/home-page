@@ -1,11 +1,29 @@
 import { db } from "../db/client.ts";
+import { fetchTodayGoogleCalendarCalls } from "./connectors/google-calendar.ts";
 import { fetchHackerNewsPage } from "./connectors/hacker-news.ts";
 import { getSignalConnector } from "./registry.ts";
 import type { FetchedSignal, Signal, SignalRow, SignalSourceRow } from "./types.ts";
 
 /** Live sources are fetched on read and never written to the signals table. */
-const LIVE_SOURCES = new Set(["hacker_news"]);
+const LIVE_SOURCES = new Set(["hacker_news", "google_calendar"]);
 
+async function safeCalendarCalls(): Promise<Signal[]> {
+  try {
+    return await fetchTodayGoogleCalendarCalls();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "GOOGLE_CALENDAR_UNAVAILABLE";
+    // Not connected / reconnect needed is expected — omit calendar from the mixed feed.
+    if (
+      message === "GOOGLE_CALENDAR_NOT_CONNECTED" ||
+      message === "GOOGLE_CALENDAR_RECONNECT_REQUIRED" ||
+      message === "GOOGLE_CALENDAR_NOT_CONFIGURED"
+    ) {
+      return [];
+    }
+    console.error("[signals] google_calendar unavailable:", message);
+    return [];
+  }
+}
 
 function parseMetadata(raw: string): Record<string, unknown> | undefined {
   try {
@@ -91,7 +109,7 @@ function listStoredSignals(opts: {
       `SELECT COUNT(*) AS count
        FROM signals s
        JOIN signal_sources src ON src.id = s.source_id
-       WHERE src.type NOT IN ('hacker_news')`,
+       WHERE src.type NOT IN ('hacker_news', 'google_calendar')`,
     )
     .get() as { count: number };
   const total = totalRow.count;
@@ -100,7 +118,7 @@ function listStoredSignals(opts: {
       `SELECT s.*, src.type AS source_type
        FROM signals s
        JOIN signal_sources src ON src.id = s.source_id
-       WHERE src.type NOT IN ('hacker_news')
+       WHERE src.type NOT IN ('hacker_news', 'google_calendar')
        ORDER BY s.timestamp DESC
        LIMIT ? OFFSET ?`,
     )
@@ -127,16 +145,18 @@ function listStoredGithubSignals(): Signal[] {
 
 /**
  * Mixed feed ordered by integration section:
- * 1. GitHub
- * 2. Hacker News
+ * 1. Google Calendar (when available)
+ * 2. GitHub
+ * 3. Hacker News
  */
 async function listAllBySourceOrder(opts: {
   limit: number;
   offset: number;
 }): Promise<ListSignalsResult> {
   const { limit, offset } = opts;
+  const calendar = await safeCalendarCalls();
   const github = listStoredGithubSignals();
-  const prefix = [...github];
+  const prefix = [...calendar, ...github];
   const prefixLen = prefix.length;
 
   if (offset + limit <= prefixLen) {
@@ -165,7 +185,7 @@ async function listAllBySourceOrder(opts: {
   };
 }
 
-/** List signals. HN is live; GitHub comes from SQLite. "All" is section-ordered. */
+/** List signals. Calendar + HN are live; GitHub comes from SQLite. "All" is section-ordered. */
 export async function listSignals(opts?: {
   source?: string;
   limit?: number;
@@ -177,6 +197,33 @@ export async function listSignals(opts?: {
 
   if (source === "hacker_news") {
     return fetchHackerNewsPage({ offset, limit });
+  }
+
+  if (source === "google_calendar") {
+    try {
+      const signals = await fetchTodayGoogleCalendarCalls();
+      const page = signals.slice(offset, offset + limit);
+      return {
+        signals: page,
+        total: signals.length,
+        hasMore: offset + page.length < signals.length,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "GOOGLE_CALENDAR_UNAVAILABLE";
+      if (
+        message === "GOOGLE_CALENDAR_NOT_CONNECTED" ||
+        message === "GOOGLE_CALENDAR_RECONNECT_REQUIRED"
+      ) {
+        throw new Error("Google Calendar is not connected. Reconnect to continue.");
+      }
+      if (message === "GOOGLE_CALENDAR_ACCESS_DENIED") {
+        throw new Error("Google Calendar access was denied.");
+      }
+      if (message === "GOOGLE_CALENDAR_NOT_CONFIGURED") {
+        throw new Error("Google Calendar is not configured on the server.");
+      }
+      throw new Error("Google Calendar is temporarily unavailable.");
+    }
   }
 
   if (source) {
@@ -250,6 +297,8 @@ export async function refreshSource(sourceId: string): Promise<{ ok: boolean; er
     try {
       if (source.type === "hacker_news") {
         await fetchHackerNewsPage({ offset: 0, limit: 1 });
+      } else if (source.type === "google_calendar") {
+        await fetchTodayGoogleCalendarCalls();
       } else {
         throw new Error("Source unavailable");
       }
