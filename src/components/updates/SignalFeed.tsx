@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { mockFeedProvider } from "@/providers/feeds/mock";
 import type { FeedItem } from "@/providers/feeds/types";
-import { ProfileBadge } from "@/components/shell/ProfileBadge";
 
 export function SignalFeed() {
   const [items, setItems] = useState<FeedItem[]>([]);
@@ -20,14 +19,11 @@ export function SignalFeed() {
 
   return (
     <div className="flex h-full flex-col p-8">
-      <div className="mb-10 flex items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
-          <h3 className="truncate text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-            {mockFeedProvider.name}
-          </h3>
-        </div>
-        <ProfileBadge />
+      <div className="mb-10 flex min-w-0 items-center gap-3">
+        <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
+        <h3 className="truncate text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+          {mockFeedProvider.name}
+        </h3>
       </div>
 
       <div className="ap3x-scroll min-h-0 flex-1 space-y-10 overflow-y-auto pr-2">
