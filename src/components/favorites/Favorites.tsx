@@ -1,10 +1,11 @@
 import { Plus } from "lucide-react";
-import { groupFavoritesByCategory, useSettings, visibleFavorites } from "@/state/settings";
+import { useFavorites } from "@/queries/favorites";
+import { groupFavoritesByCategory, visibleFavorites } from "@/state/settings";
 import { FaviconTile } from "./FaviconTile";
 
 export function Favorites({ onManage }: { onManage: () => void }) {
-  const { favorites, hiddenFavoriteIds } = useSettings();
-  const visible = visibleFavorites(favorites, hiddenFavoriteIds);
+  const { data: favorites = [], isLoading } = useFavorites();
+  const visible = visibleFavorites(favorites);
   const groups = groupFavoritesByCategory(visible);
 
   return (
@@ -22,29 +23,33 @@ export function Favorites({ onManage }: { onManage: () => void }) {
       </div>
 
       <div className="ap3x-scroll -mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
-        <div className="ap3x-favorites-grid">
-          {groups.map((group) => (
-            <section key={group.category} className="contents">
-              <h4 className="ap3x-fav-category text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70">
-                {group.label}
-              </h4>
-              {group.items.map((f) => (
-                <FaviconTile key={f.id} favorite={f} />
-              ))}
-            </section>
-          ))}
+        {isLoading ? (
+          <p className="text-xs text-muted-foreground/60">Loading favourites…</p>
+        ) : (
+          <div className="ap3x-favorites-grid">
+            {groups.map((group) => (
+              <section key={group.category} className="contents">
+                <h4 className="ap3x-fav-category text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70">
+                  {group.label}
+                </h4>
+                {group.items.map((f) => (
+                  <FaviconTile key={f.id} favorite={f} />
+                ))}
+              </section>
+            ))}
 
-          <button
-            onClick={onManage}
-            aria-label="Add favorite"
-            className="ap3x-fav-tile ap3x-fav-add"
-          >
-            <span className="ap3x-fav-icon-wrap">
-              <Plus className="size-[38%] text-muted-foreground" />
-            </span>
-            <span className="ap3x-fav-label">Add</span>
-          </button>
-        </div>
+            <button
+              onClick={onManage}
+              aria-label="Add favorite"
+              className="ap3x-fav-tile ap3x-fav-add"
+            >
+              <span className="ap3x-fav-icon-wrap">
+                <Plus className="size-[38%] text-muted-foreground" />
+              </span>
+              <span className="ap3x-fav-label">Add</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="mt-4 rounded-2xl border border-accent/10 bg-accent/5 p-3">

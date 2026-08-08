@@ -19,18 +19,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { readImageAsDataUrl } from "@/lib/image-upload";
+import { useFavoriteMutations, useFavorites, type FavoriteCategory } from "@/queries/favorites";
+import { useWallpaperMutations } from "@/queries/wallpapers";
 import {
   defaultAvatarPath,
   defaultWallpaperPath,
   favoriteCategories,
   favoriteCategoryOrder,
   searchEngines,
-  showFavorite,
   updateSettings,
   useSettings,
   visibleFavorites,
   hiddenFavorites,
-  type FavoriteCategory,
   type SearchEngineId,
 } from "@/state/settings";
 
@@ -48,8 +48,12 @@ export function SettingsSheet({
   onOpenChange: (v: boolean) => void;
 }) {
   const settings = useSettings();
-  const visible = visibleFavorites(settings.favorites, settings.hiddenFavoriteIds);
-  const hidden = hiddenFavorites(settings.favorites, settings.hiddenFavoriteIds);
+  const { data: favorites = [] } = useFavorites();
+  const { create, update, remove, reorder } = useFavoriteMutations();
+  const { upload: uploadWallpaper } = useWallpaperMutations();
+
+  const visible = visibleFavorites(favorites);
+  const hidden = hiddenFavorites(favorites);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [category, setCategory] = useState<FavoriteCategory>("productivity");
@@ -69,25 +73,42 @@ export function SettingsSheet({
         name = trimmed;
       }
     }
-    updateSettings({
-      favorites: [...settings.favorites, { id: crypto.randomUUID(), title: name, url: href, category }],
-    });
+    create.mutate({ title: name, url: href, category });
     setTitle("");
     setUrl("");
   };
 
-  const handleImageUpload = async (
-    file: File | undefined,
-    field: "wallpaperUrl" | "profileAvatarUrl",
-  ) => {
+  const handleAvatarUpload = async (file: File | undefined) => {
     if (!file) return;
     setImageError(null);
     try {
       const dataUrl = await readImageAsDataUrl(file);
-      updateSettings({ [field]: dataUrl });
+      updateSettings({ profileAvatarUrl: dataUrl });
     } catch (error) {
       setImageError(error instanceof Error ? error.message : "Could not upload image.");
     }
+  };
+
+  const handleWallpaperUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setImageError(null);
+    try {
+      const meta = await uploadWallpaper.mutateAsync(file);
+      updateSettings({ activeWallpaperId: meta.id });
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : "Could not upload wallpaper.");
+    }
+  };
+
+  const moveFavorite = (id: string, direction: -1 | 1) => {
+    const idx = favorites.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const target = idx + direction;
+    if (target < 0 || target >= favorites.length) return;
+    const next = [...favorites];
+    const [item] = next.splice(idx, 1);
+    next.splice(target, 0, item!);
+    reorder.mutate(next);
   };
 
   return (
@@ -95,7 +116,7 @@ export function SettingsSheet({
       <SheetContent className="w-full overflow-y-auto border-glass-border bg-background/80 backdrop-blur-2xl sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Workspace settings</SheetTitle>
-          <SheetDescription>Stored locally in this browser. No account required.</SheetDescription>
+          <SheetDescription>Preferences sync to your local AP3X server.</SheetDescription>
         </SheetHeader>
 
         <div className="space-y-8 p-4">
@@ -120,16 +141,7 @@ export function SettingsSheet({
                     <Button
                       size="icon"
                       variant="ghost"
-                      onClick={() => {
-                        const idx = settings.favorites.findIndex((x) => x.id === f.id);
-                        if (idx < 0) return;
-                        const next = [...settings.favorites];
-                        const target = idx - 1;
-                        if (target < 0) return;
-                        const [item] = next.splice(idx, 1);
-                        next.splice(target, 0, item!);
-                        updateSettings({ favorites: next });
-                      }}
+                      onClick={() => moveFavorite(f.id, -1)}
                       aria-label="Move up"
                     >
                       <ArrowUp className="size-3.5" />
@@ -137,16 +149,7 @@ export function SettingsSheet({
                     <Button
                       size="icon"
                       variant="ghost"
-                      onClick={() => {
-                        const idx = settings.favorites.findIndex((x) => x.id === f.id);
-                        if (idx < 0) return;
-                        const next = [...settings.favorites];
-                        const target = idx + 1;
-                        if (target >= next.length) return;
-                        const [item] = next.splice(idx, 1);
-                        next.splice(target, 0, item!);
-                        updateSettings({ favorites: next });
-                      }}
+                      onClick={() => moveFavorite(f.id, 1)}
                       aria-label="Move down"
                     >
                       <ArrowDown className="size-3.5" />
@@ -155,12 +158,7 @@ export function SettingsSheet({
                       size="icon"
                       variant="ghost"
                       aria-label="Remove"
-                      onClick={() =>
-                        updateSettings({
-                          favorites: settings.favorites.filter((x) => x.id !== f.id),
-                          hiddenFavoriteIds: settings.hiddenFavoriteIds.filter((x) => x !== f.id),
-                        })
-                      }
+                      onClick={() => remove.mutate(f.id)}
                     >
                       <Trash2 className="size-3.5" />
                     </Button>
@@ -189,7 +187,7 @@ export function SettingsSheet({
                           size="icon"
                           variant="ghost"
                           aria-label="Restore"
-                          onClick={() => showFavorite(f.id)}
+                          onClick={() => update.mutate({ id: f.id, patch: { hidden: false } })}
                         >
                           <Eye className="size-3.5" />
                         </Button>
@@ -197,12 +195,7 @@ export function SettingsSheet({
                           size="icon"
                           variant="ghost"
                           aria-label="Delete permanently"
-                          onClick={() =>
-                            updateSettings({
-                              favorites: settings.favorites.filter((x) => x.id !== f.id),
-                              hiddenFavoriteIds: settings.hiddenFavoriteIds.filter((x) => x !== f.id),
-                            })
-                          }
+                          onClick={() => remove.mutate(f.id)}
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -267,7 +260,7 @@ export function SettingsSheet({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => updateSettings({ wallpaperUrl: null })}
+                onClick={() => updateSettings({ activeWallpaperId: null })}
               >
                 Reset to default
               </Button>
@@ -278,14 +271,15 @@ export function SettingsSheet({
               accept="image/*"
               className="hidden"
               onChange={(e) => {
-                void handleImageUpload(e.target.files?.[0], "wallpaperUrl");
+                void handleWallpaperUpload(e.target.files?.[0]);
                 e.target.value = "";
               }}
             />
             <p className="text-[11px] text-muted-foreground">
-              {settings.wallpaperUrl?.startsWith("data:")
+              {settings.activeWallpaperId
                 ? "Using a custom uploaded wallpaper."
-                : `Using built-in wallpaper (${defaultWallpaperPath}).`}
+                : `Using built-in wallpaper (${defaultWallpaperPath}).`}{" "}
+              Uploads up to 5 MB are stored on the server.
             </p>
           </section>
 
@@ -323,7 +317,7 @@ export function SettingsSheet({
               accept="image/*"
               className="hidden"
               onChange={(e) => {
-                void handleImageUpload(e.target.files?.[0], "profileAvatarUrl");
+                void handleAvatarUpload(e.target.files?.[0]);
                 e.target.value = "";
               }}
             />
