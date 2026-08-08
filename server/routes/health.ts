@@ -1,15 +1,12 @@
 import { Hono } from "hono";
-import { db } from "../db/client.ts";
+import { getSchemaVersion } from "../db/migrate.ts";
 
 export const healthRouter = new Hono();
 
 healthRouter.get("/", (c) => {
-  const row = db.prepare(`SELECT value FROM meta WHERE key = 'schema_version'`).get() as
-    | { value: string }
-    | undefined;
-
+  const version = getSchemaVersion();
   return c.json({
     ok: true,
-    schemaVersion: row?.value ?? null,
+    schemaVersion: version > 0 ? String(version) : null,
   });
 });

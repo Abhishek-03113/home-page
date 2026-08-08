@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "nodemon --exec tsx index.ts",
     "start": "tsx index.ts",
+    "migrate": "tsx -e \"import { runMigrations, getSchemaVersion } from './db/migrate.ts'; runMigrations(); console.log('Schema version:', getSchemaVersion());\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -13,13 +14,13 @@
     "better-sqlite3": "^12.9.0",
     "dotenv": "^17.4.2",
     "hono": "^4.12.16",
+    "tsx": "^4.21.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.16.5",
     "nodemon": "^3.1.14",
-    "tsx": "^4.21.0",
     "typescript": "^5.8.3"
   }
 }
