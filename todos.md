@@ -48,4 +48,32 @@
 - [x] Favourites hide vs delete distinct + recoverable
 - [x] Branding updated
 - [x] Spotlight overlay works
-- [x] Signal Feed untouched
+- [x] Signal Feed untouched (pre–signals integration)
+
+---
+
+# Signals Integration (`feat/signals-integration`)
+
+## Phase 1 — Foundation
+- [x] Migration: `signal_sources`, `signals`, `github_repositories`
+- [x] Seed GitHub + Hacker News sources
+- [x] Signal types + connector registry + engine (fetch → dedupe upsert → list)
+
+## Phase 2 — Connectors
+- [x] GitHub connector (env PAT/org, latest commit + Actions, normalize)
+- [x] Repo watchlist in SQLite + Settings UI (max 4; org/token stay in env only)
+- [x] Hacker News connector (top 10 stories, normalize)
+
+## Phase 3 — API + refresh
+- [x] `GET /api/signals`
+- [x] `POST /api/signal-sources/:id/refresh`
+- [x] `GET/POST/PATCH/DELETE /api/github/repositories` (name + enabled only)
+- [x] In-process background scheduler (5 min default)
+- [x] Env docs: `GITHUB_TOKEN`, `GITHUB_ORGANIZATION`
+
+## Phase 4 — Client
+- [x] TanStack Query `useSignals` / `useInfiniteSignals`
+- [x] Wire `SignalFeed` to `/api/signals` (preserve liquid-glass UI)
+- [x] Loading / empty / failure states without blocking homepage
+- [x] Reader-friendly feed: source filters, HN Discuss + Read, infinite scroll
+- [x] Paginated `GET /api/signals` (`limit`/`offset`/`hasMore`); HN live-fetched (not stored)

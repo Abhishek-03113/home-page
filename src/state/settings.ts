@@ -128,6 +128,11 @@ export function updateSettings(patch: Partial<Settings>) {
   emit();
 }
 
+/** Current settings snapshot (usable outside React). */
+export function getSettings(): Settings {
+  return state;
+}
+
 export function useSettings(): Settings {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

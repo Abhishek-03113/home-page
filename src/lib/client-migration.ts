@@ -1,7 +1,10 @@
 import { hasApi } from "@/lib/api";
 import { readJSON, writeJSON } from "@/lib/storage";
 import { fetchFavorites } from "@/queries/favorites";
-import { uploadDataUrlWallpaper } from "@/queries/wallpapers";
+import {
+  setActiveWallpaperId,
+  uploadDataUrlWallpaper,
+} from "@/queries/wallpapers";
 import { apiPatch, apiPost } from "@/lib/api";
 
 const MIGRATION_KEY = "persistence-migrated";
@@ -82,7 +85,14 @@ export async function migrateClientPersistence(
       activeId = uploaded.id;
     }
 
-    if (activeId) onWallpaperId(activeId);
+    if (activeId) {
+      try {
+        activeId = await setActiveWallpaperId(activeId);
+      } catch {
+        /* server may already have a different active wallpaper */
+      }
+      onWallpaperId(activeId);
+    }
 
     const cleaned: LegacySettings = { ...legacy };
     delete cleaned.favorites;
