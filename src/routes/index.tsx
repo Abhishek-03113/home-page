@@ -72,19 +72,7 @@ function Index() {
 
           <SpotlightSearch />
 
-          <nav className="flex items-center gap-10 text-[10px] font-bold uppercase tracking-[0.3em] text-muted-foreground">
-            <a href="https://github.com" className="transition-colors hover:text-accent">
-              Workspace
-            </a>
-            <span className="size-1 rounded-full bg-foreground/20" />
-            <a href="https://news.ycombinator.com" className="transition-colors hover:text-accent">
-              Laboratory
-            </a>
-            <span className="size-1 rounded-full bg-foreground/20" />
-            <button onClick={ctx.openSettings} className="transition-colors hover:text-accent">
-              Kernel
-            </button>
-          </nav>
+          <div aria-hidden className="h-12" />
         </section>
 
         {right.length > 0 && (

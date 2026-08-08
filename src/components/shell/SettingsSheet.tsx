@@ -27,9 +27,7 @@ import {
 
 const widgetLabels: Record<string, string> = {
   clock: "Clock",
-  calendar: "Calendar",
   favorites: "Station Hub",
-  profile: "Profile badge",
   feed: "Signal Feed",
 };
 
