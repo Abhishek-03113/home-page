@@ -25,6 +25,7 @@ server/node_modules
 data/*.db
 data/*.db-shm
 data/*.db-wal
+data/assets/
 
 # Wrangler / Cloudflare
 .wrangler/
