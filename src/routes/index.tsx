@@ -15,7 +15,10 @@ import {
   getSettings,
 } from "@/state/settings";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { favoritesQueryKey } from "@/queries/favorites";
+import { calendarStatusQueryKey } from "@/queries/calendar";
+import { signalsQueryKey } from "@/queries/signals";
 import { syncActiveWallpaperFromServer } from "@/queries/wallpapers";
 import { clampPanelWidth } from "@/hooks/use-resizable-panel";
 import { widgetsForSlot } from "@/widgets/registry";
@@ -66,6 +69,33 @@ function Index() {
       await syncActiveWallpaperFromServer(getSettings().activeWallpaperId);
       void queryClient.invalidateQueries({ queryKey: favoritesQueryKey });
     })();
+  }, [queryClient]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const calendar = params.get("calendar");
+    if (!calendar) return;
+
+    const reason = params.get("reason");
+    params.delete("calendar");
+    params.delete("reason");
+    const next = params.toString();
+    const path = `${window.location.pathname}${next ? `?${next}` : ""}${window.location.hash}`;
+    window.history.replaceState({}, "", path);
+
+    if (calendar === "connected") {
+      toast.success("Google Calendar connected");
+      void queryClient.invalidateQueries({ queryKey: calendarStatusQueryKey });
+      void queryClient.invalidateQueries({ queryKey: signalsQueryKey });
+      return;
+    }
+
+    const message =
+      reason === "cancelled"
+        ? "Google Calendar connection cancelled"
+        : "Could not connect Google Calendar";
+    toast.error(message);
   }, [queryClient]);
 
   const ctx = { openSettings: () => setSettingsOpen(true) };

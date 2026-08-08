@@ -24,6 +24,11 @@ import {
   useGithubRepositories,
   useGithubRepositoryMutations,
 } from "@/queries/github-repositories";
+import {
+  connectGoogleCalendar,
+  useCalendarMutations,
+  useCalendarStatus,
+} from "@/queries/calendar";
 import { useWallpaperMutations } from "@/queries/wallpapers";
 import {
   defaultAvatarPath,
@@ -60,7 +65,10 @@ export function SettingsSheet({
     update: updateGithubRepo,
     remove: removeGithubRepo,
   } = useGithubRepositoryMutations();
+  const { data: calendarStatus } = useCalendarStatus();
+  const { disconnect: disconnectCalendar } = useCalendarMutations();
   const { upload: uploadWallpaper, setActive: setActiveWallpaper } = useWallpaperMutations();
+  const calendarConnected = calendarStatus?.connected === true;
 
   const visible = visibleFavorites(favorites);
   const hidden = hiddenFavorites(favorites);
@@ -305,6 +313,35 @@ export function SettingsSheet({
                 Add
               </Button>
             </div>
+          </section>
+
+          <section className="space-y-3">
+            <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+              Calendar
+            </Label>
+            {calendarConnected ? (
+              <>
+                <p className="text-sm text-foreground/90">Google Calendar</p>
+                <p className="text-[11px] text-muted-foreground">Connected</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => disconnectCalendar.mutate()}
+                  disabled={disconnectCalendar.isPending}
+                >
+                  Disconnect
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="text-[11px] text-muted-foreground">
+                  Connect your Google Calendar
+                </p>
+                <Button type="button" onClick={() => connectGoogleCalendar()}>
+                  Connect Google Calendar
+                </Button>
+              </>
+            )}
           </section>
 
           <section className="space-y-3">

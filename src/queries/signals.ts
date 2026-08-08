@@ -15,10 +15,10 @@ export type Signal = {
   url?: string;
 };
 
-export type SignalFilter = "all" | "github" | "hacker_news";
+export type SignalFilter = "all" | "google_calendar" | "github" | "hacker_news";
 
 /** Section order on the All feed. */
-export const ALL_SECTION_ORDER = ["github", "hacker_news"] as const;
+export const ALL_SECTION_ORDER = ["google_calendar", "github", "hacker_news"] as const;
 export type AllSectionSource = (typeof ALL_SECTION_ORDER)[number];
 
 export type SignalsPage = {
@@ -183,6 +183,7 @@ export function signalDeploymentEnvironment(signal: Signal): string | undefined 
 }
 
 export function signalSectionLabel(source: string): string {
+  if (source === "google_calendar") return "Today";
   if (source === "github") return "GitHub";
   if (source === "hacker_news") return "Hacker News";
   return source;
@@ -191,6 +192,7 @@ export function signalSectionLabel(source: string): string {
 export function signalSourceLabel(source: string): string {
   if (source === "hacker_news") return "HN";
   if (source === "github") return "GitHub";
+  if (source === "google_calendar") return "Calendar";
   return source;
 }
 
@@ -214,3 +216,73 @@ export function deploymentStatusLabel(status: string, environment?: string): str
   if (environment) return `${label} · ${environment}`;
   return label;
 }
+
+export function isCalendarCall(signal: Signal): boolean {
+  return signal.source === "google_calendar";
+}
+
+export function signalEndTime(signal: Signal): string | undefined {
+  const value = signal.metadata?.["endTime"];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+export function signalDurationMinutes(signal: Signal): number | undefined {
+  const value = signal.metadata?.["durationMinutes"];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function signalConferenceType(signal: Signal): string | undefined {
+  const value = signal.metadata?.["conferenceType"];
+  return typeof value === "string" ? value : undefined;
+}
+
+export function formatSignalClockTime(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function formatDurationMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  if (rem === 0) return hours === 1 ? "1 hr" : `${hours} hr`;
+  return `${hours} hr ${rem} min`;
+}
+
+export function formatEndsIn(endIso: string, nowMs: number): string | undefined {
+  const end = new Date(endIso).getTime();
+  if (!Number.isFinite(end)) return undefined;
+  const remaining = Math.max(0, Math.round((end - nowMs) / 60_000));
+  if (remaining <= 0) return "Ending now";
+  return `Ends in ${formatDurationMinutes(remaining)}`;
+}
+
+export function formatStartsIn(startIso: string, nowMs: number): string | undefined {
+  const start = new Date(startIso).getTime();
+  if (!Number.isFinite(start)) return undefined;
+  const remaining = Math.max(0, Math.round((start - nowMs) / 60_000));
+  if (remaining <= 0) return "Starting now";
+  return `NEXT · ${formatDurationMinutes(remaining)}`;
+}
+
+export type CalendarCallState = "now" | "next" | "later" | "past";
+
+export function calendarCallState(
+  signal: Signal,
+  nowMs: number,
+  nextId: string | undefined,
+): CalendarCallState {
+  const start = new Date(signal.timestamp).getTime();
+  const endIso = signalEndTime(signal);
+  const end = endIso ? new Date(endIso).getTime() : start + 60 * 60 * 1000;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return "later";
+  if (start <= nowMs && nowMs < end) return "now";
+  if (end <= nowMs) return "past";
+  if (nextId && signal.id === nextId) return "next";
+  return "later";
+}
+
