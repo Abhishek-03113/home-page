@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Clock } from "@/components/clock/Clock";
-import { MiniCalendar } from "@/components/calendar/MiniCalendar";
 import { Favorites } from "@/components/favorites/Favorites";
 import { SignalFeed } from "@/components/updates/SignalFeed";
 
@@ -19,7 +18,6 @@ export interface HomepageWidget {
 
 export const widgets: HomepageWidget[] = [
   { id: "clock", title: "Clock", slot: "left", render: () => <Clock /> },
-  { id: "calendar", title: "Calendar", slot: "left", render: () => <MiniCalendar /> },
   {
     id: "favorites",
     title: "Station Hub",
