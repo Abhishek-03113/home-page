@@ -12,6 +12,13 @@ export type Favorite = {
 
 export type SearchEngineId = "google" | "duckduckgo" | "bing" | "brave";
 
+export type PanelLayoutSettings = {
+  leftPanelWidth: number;
+  rightPanelWidth: number;
+  leftPanelHidden: boolean;
+  rightPanelHidden: boolean;
+};
+
 export type Settings = {
   favorites: Favorite[];
   wallpaperUrl: string | null;
@@ -19,6 +26,11 @@ export type Settings = {
   widgets: Record<string, boolean>;
   profileName: string;
   profileAvatarUrl: string | null;
+  leftPanelWidth: number;
+  rightPanelWidth: number;
+  leftPanelHidden: boolean;
+  rightPanelHidden: boolean;
+  hiddenFavoriteIds: string[];
 };
 
 export const favoriteCategories: Record<FavoriteCategory, string> = {
@@ -41,6 +53,11 @@ const envEngine = import.meta.env["VITE_DEFAULT_SEARCH_ENGINE"] as SearchEngineI
 
 export const defaultWallpaperPath = "/assets/ap3x-wallpaper.png";
 export const defaultAvatarPath = "/assets/ap3x-logo.svg";
+
+export const PANEL_MIN_WIDTH = 280;
+export const PANEL_MAX_WIDTH = 500;
+export const CENTER_MIN_WIDTH = 360;
+export const DEFAULT_PANEL_WIDTH = 340;
 
 export const defaultSettings: Settings = {
   favorites: [
@@ -66,6 +83,11 @@ export const defaultSettings: Settings = {
   widgets: { clock: true, calendar: true, favorites: true, profile: true, feed: true },
   profileName: "AP3X",
   profileAvatarUrl: defaultAvatarPath,
+  leftPanelWidth: DEFAULT_PANEL_WIDTH,
+  rightPanelWidth: DEFAULT_PANEL_WIDTH,
+  leftPanelHidden: false,
+  rightPanelHidden: false,
+  hiddenFavoriteIds: [],
 };
 
 const KEY = "settings";
@@ -152,6 +174,26 @@ function migrateAvatarUrl(url: string | null): string | null {
   return defaultAvatarPath;
 }
 
+function clampPanelSetting(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.round(Math.max(280, Math.min(500, value)));
+}
+
+function migrateLayout(stored: Partial<Settings>): Pick<
+  Settings,
+  "leftPanelWidth" | "rightPanelWidth" | "leftPanelHidden" | "rightPanelHidden" | "hiddenFavoriteIds"
+> {
+  return {
+    leftPanelWidth: clampPanelSetting(stored.leftPanelWidth, defaultSettings.leftPanelWidth),
+    rightPanelWidth: clampPanelSetting(stored.rightPanelWidth, defaultSettings.rightPanelWidth),
+    leftPanelHidden: stored.leftPanelHidden === true,
+    rightPanelHidden: stored.rightPanelHidden === true,
+    hiddenFavoriteIds: Array.isArray(stored.hiddenFavoriteIds)
+      ? stored.hiddenFavoriteIds.filter((id): id is string => typeof id === "string")
+      : [],
+  };
+}
+
 /** Called once after hydration so server and first client render match. */
 export function hydrateSettings() {
   if (hydrated) return;
@@ -165,6 +207,7 @@ export function hydrateSettings() {
     profileAvatarUrl: migrateAvatarUrl(stored.profileAvatarUrl ?? null),
     favorites: migrateFavorites(stored.favorites ?? defaultSettings.favorites),
     widgets: { ...defaultSettings.widgets, ...stored.widgets },
+    ...migrateLayout(stored),
   };
   // Persist cleared remote wallpaper so localStorage stays local-first.
   if (wallpaperUrl !== (stored.wallpaperUrl ?? null)) {
@@ -198,4 +241,30 @@ export function groupFavoritesByCategory(favorites: Favorite[]) {
       items: favorites.filter((f) => f.category === category),
     }))
     .filter((group) => group.items.length > 0);
+}
+
+export function visibleFavorites(favorites: Favorite[], hiddenIds: string[]) {
+  const hidden = new Set(hiddenIds);
+  return favorites.filter((f) => !hidden.has(f.id));
+}
+
+export function hiddenFavorites(favorites: Favorite[], hiddenIds: string[]) {
+  const hidden = new Set(hiddenIds);
+  return favorites.filter((f) => hidden.has(f.id));
+}
+
+export function hideFavorite(id: string) {
+  if (state.hiddenFavoriteIds.includes(id)) return;
+  updateSettings({ hiddenFavoriteIds: [...state.hiddenFavoriteIds, id] });
+}
+
+export function showFavorite(id: string) {
+  updateSettings({ hiddenFavoriteIds: state.hiddenFavoriteIds.filter((x) => x !== id) });
+}
+
+export function deleteFavorite(id: string) {
+  updateSettings({
+    favorites: state.favorites.filter((x) => x.id !== id),
+    hiddenFavoriteIds: state.hiddenFavoriteIds.filter((x) => x !== id),
+  });
 }
