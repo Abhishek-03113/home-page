@@ -1,6 +1,8 @@
-# Welcome to your Lovable project
+# AP3X Workspace
 
-This project was built with [Lovable](https://lovable.dev).
+A lightweight, local-first browser homepage: clock, calendar, favourite sites,
+spotlight search and a pluggable signal feed on a liquid-glass surface.
+It works with no backend and no configuration.
 
 ## Build with Lovable
 
@@ -27,3 +29,33 @@ npm run dev
 - TypeScript
 - React
 - Tailwind CSS
+
+## Docker
+
+```sh
+docker build -t ap3x-workspace .
+docker run -p 3000:3000 ap3x-workspace
+# or
+docker compose up --build
+```
+
+The container builds the app and serves it with a small Node server on `PORT`
+(default `3000`).
+
+## Configuration (all optional)
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_URL` | Optional companion API for feeds/wallpapers. Unset = local mock data. |
+| `VITE_DEFAULT_SEARCH_ENGINE` | `google` (default), `duckduckgo`, `bing`, `brave`. |
+| `VITE_WALLPAPER_PROVIDER` | Absolute image URL used instead of the built-in wallpaper. |
+
+User settings (favourites, wallpaper, search engine, widgets) are stored in
+`localStorage` and never leave the browser.
+
+## Extending
+
+- Widgets are registered in `src/widgets/registry.tsx` and rendered into the
+  left/right rails — add one without touching the shell.
+- Feeds implement `FeedProvider` in `src/providers/feeds/types.ts`.
+- Wallpaper sources live in `src/providers/wallpaper/`.

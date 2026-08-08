@@ -1,0 +1,21 @@
+services:
+  homepage:
+    build: .
+    image: ap3x-workspace
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      # Optional — the homepage works fully without any of these.
+      # VITE_API_URL: http://api:8787
+      # VITE_DEFAULT_SEARCH_ENGINE: duckduckgo
+      # VITE_WALLPAPER_PROVIDER: https://example.com/wallpaper.jpg
+    restart: unless-stopped
+
+  # Optional companion API (feeds, wallpapers, private integrations).
+  # The homepage stays fully usable when this service is absent.
+  # api:
+  #   build: ./server
+  #   ports:
+  #     - "8787:8787"
+  #   restart: unless-stopped
