@@ -38,10 +38,10 @@ function Index() {
   const right = widgetsForSlot("right", widgets);
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4 font-sans text-foreground lg:p-8">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4 font-sans text-foreground lg:p-6">
       <Wallpaper />
 
-      <main className="relative z-10 grid h-[92vh] w-full max-w-[1440px] grid-cols-1 gap-6 lg:h-[85vh] lg:grid-cols-12 lg:gap-8">
+      <main className="relative z-10 grid h-[92vh] w-full grid-cols-1 gap-6 lg:h-[calc(100vh-3rem)] lg:grid-cols-12 lg:gap-8">
         <h1 className="sr-only">AP3X Workspace</h1>
 
         {left.length > 0 && (
