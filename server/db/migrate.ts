@@ -189,6 +189,22 @@ const migrations: Migration[] = [
   {
     version: 8,
     up() {
+      db.prepare(
+        `INSERT INTO signal_sources (id, name, type, enabled, config, refresh_interval)
+         VALUES (@id, @name, @type, 1, @config, @refresh_interval)
+         ON CONFLICT(id) DO NOTHING`,
+      ).run({
+        id: "google_calendar",
+        name: "Google Calendar",
+        type: "google_calendar",
+        config: "{}",
+        refresh_interval: 300,
+      });
+    },
+  },
+  {
+    version: 9,
+    up() {
       // Persist active wallpaper selection server-side (was browser localStorage only).
       // Seed from the newest upload so existing custom wallpapers sync across browsers.
       const existing = db
@@ -205,6 +221,20 @@ const migrations: Migration[] = [
         `INSERT INTO meta (key, value) VALUES ('active_wallpaper_id', @id)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
       ).run({ id: newest.id });
+    },
+  },
+  {
+    version: 10,
+    up() {
+      // OAuth refresh token only — never store calendar events.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS google_calendar_credentials (
+          id            INTEGER PRIMARY KEY,
+          refresh_token TEXT NOT NULL,
+          created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
     },
   },
 ];
