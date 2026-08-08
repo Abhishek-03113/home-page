@@ -1,10 +1,11 @@
 import { Plus } from "lucide-react";
-import { groupFavoritesByCategory, useSettings } from "@/state/settings";
+import { groupFavoritesByCategory, useSettings, visibleFavorites } from "@/state/settings";
 import { FaviconTile } from "./FaviconTile";
 
 export function Favorites({ onManage }: { onManage: () => void }) {
-  const { favorites } = useSettings();
-  const groups = groupFavoritesByCategory(favorites);
+  const { favorites, hiddenFavoriteIds } = useSettings();
+  const visible = visibleFavorites(favorites, hiddenFavoriteIds);
+  const groups = groupFavoritesByCategory(visible);
 
   return (
     <div className="ap3x-favorites-hub flex min-h-0 flex-1 flex-col px-5 pb-5 sm:px-6 sm:pb-6">

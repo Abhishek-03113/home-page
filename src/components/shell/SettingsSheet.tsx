@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, Trash2 } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -25,8 +25,11 @@ import {
   favoriteCategories,
   favoriteCategoryOrder,
   searchEngines,
+  showFavorite,
   updateSettings,
   useSettings,
+  visibleFavorites,
+  hiddenFavorites,
   type FavoriteCategory,
   type SearchEngineId,
 } from "@/state/settings";
@@ -45,6 +48,8 @@ export function SettingsSheet({
   onOpenChange: (v: boolean) => void;
 }) {
   const settings = useSettings();
+  const visible = visibleFavorites(settings.favorites, settings.hiddenFavoriteIds);
+  const hidden = hiddenFavorites(settings.favorites, settings.hiddenFavoriteIds);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [category, setCategory] = useState<FavoriteCategory>("productivity");
@@ -69,15 +74,6 @@ export function SettingsSheet({
     });
     setTitle("");
     setUrl("");
-  };
-
-  const move = (index: number, delta: number) => {
-    const next = [...settings.favorites];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    const [item] = next.splice(index, 1);
-    next.splice(target, 0, item!);
-    updateSettings({ favorites: next });
   };
 
   const handleImageUpload = async (
@@ -105,10 +101,10 @@ export function SettingsSheet({
         <div className="space-y-8 p-4">
           <section className="space-y-3">
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              Station Hub
+              Visible favourites
             </Label>
             <ul className="space-y-2">
-              {settings.favorites.map((f, i) => (
+              {visible.map((f) => (
                 <li
                   key={f.id}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border bg-glass px-3 py-2"
@@ -121,10 +117,38 @@ export function SettingsSheet({
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => move(i, -1)} aria-label="Move up">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => {
+                        const idx = settings.favorites.findIndex((x) => x.id === f.id);
+                        if (idx < 0) return;
+                        const next = [...settings.favorites];
+                        const target = idx - 1;
+                        if (target < 0) return;
+                        const [item] = next.splice(idx, 1);
+                        next.splice(target, 0, item!);
+                        updateSettings({ favorites: next });
+                      }}
+                      aria-label="Move up"
+                    >
                       <ArrowUp className="size-3.5" />
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => move(i, 1)} aria-label="Move down">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => {
+                        const idx = settings.favorites.findIndex((x) => x.id === f.id);
+                        if (idx < 0) return;
+                        const next = [...settings.favorites];
+                        const target = idx + 1;
+                        if (target >= next.length) return;
+                        const [item] = next.splice(idx, 1);
+                        next.splice(target, 0, item!);
+                        updateSettings({ favorites: next });
+                      }}
+                      aria-label="Move down"
+                    >
                       <ArrowDown className="size-3.5" />
                     </Button>
                     <Button
@@ -134,6 +158,7 @@ export function SettingsSheet({
                       onClick={() =>
                         updateSettings({
                           favorites: settings.favorites.filter((x) => x.id !== f.id),
+                          hiddenFavoriteIds: settings.hiddenFavoriteIds.filter((x) => x !== f.id),
                         })
                       }
                     >
@@ -143,6 +168,50 @@ export function SettingsSheet({
                 </li>
               ))}
             </ul>
+
+            {hidden.length > 0 && (
+              <>
+                <Label className="mt-4 block text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                  Hidden favourites
+                </Label>
+                <ul className="space-y-2">
+                  {hidden.map((f) => (
+                    <li
+                      key={f.id}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border/60 bg-glass/50 px-3 py-2 opacity-70"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm">{f.title}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{f.url}</p>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Restore"
+                          onClick={() => showFavorite(f.id)}
+                        >
+                          <Eye className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Delete permanently"
+                          onClick={() =>
+                            updateSettings({
+                              favorites: settings.favorites.filter((x) => x.id !== f.id),
+                              hiddenFavoriteIds: settings.hiddenFavoriteIds.filter((x) => x !== f.id),
+                            })
+                          }
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             <div className="flex flex-col gap-2">
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
