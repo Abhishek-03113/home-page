@@ -1,13 +1,15 @@
 import { Plus } from "lucide-react";
-import { useSettings } from "@/state/settings";
+import { groupFavoritesByCategory, useSettings, visibleFavorites } from "@/state/settings";
 import { FaviconTile } from "./FaviconTile";
 
 export function Favorites({ onManage }: { onManage: () => void }) {
-  const { favorites } = useSettings();
+  const { favorites, hiddenFavoriteIds } = useSettings();
+  const visible = visibleFavorites(favorites, hiddenFavoriteIds);
+  const groups = groupFavoritesByCategory(visible);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-8 pb-8">
-      <div className="mb-6 flex items-center justify-between">
+    <div className="ap3x-favorites-hub flex min-h-0 flex-1 flex-col px-5 pb-5 sm:px-6 sm:pb-6">
+      <div className="mb-4 flex items-center justify-between">
         <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
           Station Hub
         </h3>
@@ -20,25 +22,36 @@ export function Favorites({ onManage }: { onManage: () => void }) {
       </div>
 
       <div className="ap3x-scroll -mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
-        <div className="grid grid-cols-3 gap-4">
-          {favorites.map((f) => (
-            <FaviconTile key={f.id} favorite={f} />
+        <div className="ap3x-favorites-grid">
+          {groups.map((group) => (
+            <section key={group.category} className="contents">
+              <h4 className="ap3x-fav-category text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/70">
+                {group.label}
+              </h4>
+              {group.items.map((f) => (
+                <FaviconTile key={f.id} favorite={f} />
+              ))}
+            </section>
           ))}
+
           <button
             onClick={onManage}
             aria-label="Add favorite"
-            className="grid aspect-square place-items-center rounded-2xl border border-dashed border-glass-border transition-all hover:bg-foreground/10"
+            className="ap3x-fav-tile ap3x-fav-add"
           >
-            <Plus className="size-4 text-muted-foreground" />
+            <span className="ap3x-fav-icon-wrap">
+              <Plus className="size-[38%] text-muted-foreground" />
+            </span>
+            <span className="ap3x-fav-label">Add</span>
           </button>
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-accent/10 bg-accent/5 p-4">
+      <div className="mt-4 rounded-2xl border border-accent/10 bg-accent/5 p-3">
         <p className="mb-1 text-[9px] font-bold uppercase tracking-widest text-accent/80">
           Active Session
         </p>
-        <p className="text-xs font-medium text-muted-foreground">Local · Operational</p>
+        <p className="text-[11px] font-medium text-muted-foreground">Local · Operational</p>
       </div>
     </div>
   );

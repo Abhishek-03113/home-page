@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Eye, Trash2 } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -18,10 +18,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { readImageAsDataUrl } from "@/lib/image-upload";
 import {
+  defaultAvatarPath,
+  defaultWallpaperPath,
+  favoriteCategories,
+  favoriteCategoryOrder,
   searchEngines,
+  showFavorite,
   updateSettings,
   useSettings,
+  visibleFavorites,
+  hiddenFavorites,
+  type FavoriteCategory,
   type SearchEngineId,
 } from "@/state/settings";
 
@@ -39,8 +48,14 @@ export function SettingsSheet({
   onOpenChange: (v: boolean) => void;
 }) {
   const settings = useSettings();
+  const visible = visibleFavorites(settings.favorites, settings.hiddenFavoriteIds);
+  const hidden = hiddenFavorites(settings.favorites, settings.hiddenFavoriteIds);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
+  const [category, setCategory] = useState<FavoriteCategory>("productivity");
+  const [imageError, setImageError] = useState<string | null>(null);
+  const wallpaperInputRef = useRef<HTMLInputElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const addFavorite = () => {
     const trimmed = url.trim();
@@ -55,19 +70,24 @@ export function SettingsSheet({
       }
     }
     updateSettings({
-      favorites: [...settings.favorites, { id: crypto.randomUUID(), title: name, url: href }],
+      favorites: [...settings.favorites, { id: crypto.randomUUID(), title: name, url: href, category }],
     });
     setTitle("");
     setUrl("");
   };
 
-  const move = (index: number, delta: number) => {
-    const next = [...settings.favorites];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    const [item] = next.splice(index, 1);
-    next.splice(target, 0, item!);
-    updateSettings({ favorites: next });
+  const handleImageUpload = async (
+    file: File | undefined,
+    field: "wallpaperUrl" | "profileAvatarUrl",
+  ) => {
+    if (!file) return;
+    setImageError(null);
+    try {
+      const dataUrl = await readImageAsDataUrl(file);
+      updateSettings({ [field]: dataUrl });
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : "Could not upload image.");
+    }
   };
 
   return (
@@ -81,10 +101,10 @@ export function SettingsSheet({
         <div className="space-y-8 p-4">
           <section className="space-y-3">
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              Station Hub
+              Visible favourites
             </Label>
             <ul className="space-y-2">
-              {settings.favorites.map((f, i) => (
+              {visible.map((f) => (
                 <li
                   key={f.id}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border bg-glass px-3 py-2"
@@ -92,12 +112,43 @@ export function SettingsSheet({
                   <div className="min-w-0">
                     <p className="truncate text-sm">{f.title}</p>
                     <p className="truncate text-[11px] text-muted-foreground">{f.url}</p>
+                    <p className="truncate text-[10px] text-muted-foreground/70">
+                      {favoriteCategories[f.category]}
+                    </p>
                   </div>
                   <div className="flex shrink-0 gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => move(i, -1)} aria-label="Move up">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => {
+                        const idx = settings.favorites.findIndex((x) => x.id === f.id);
+                        if (idx < 0) return;
+                        const next = [...settings.favorites];
+                        const target = idx - 1;
+                        if (target < 0) return;
+                        const [item] = next.splice(idx, 1);
+                        next.splice(target, 0, item!);
+                        updateSettings({ favorites: next });
+                      }}
+                      aria-label="Move up"
+                    >
                       <ArrowUp className="size-3.5" />
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => move(i, 1)} aria-label="Move down">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => {
+                        const idx = settings.favorites.findIndex((x) => x.id === f.id);
+                        if (idx < 0) return;
+                        const next = [...settings.favorites];
+                        const target = idx + 1;
+                        if (target >= next.length) return;
+                        const [item] = next.splice(idx, 1);
+                        next.splice(target, 0, item!);
+                        updateSettings({ favorites: next });
+                      }}
+                      aria-label="Move down"
+                    >
                       <ArrowDown className="size-3.5" />
                     </Button>
                     <Button
@@ -107,6 +158,7 @@ export function SettingsSheet({
                       onClick={() =>
                         updateSettings({
                           favorites: settings.favorites.filter((x) => x.id !== f.id),
+                          hiddenFavoriteIds: settings.hiddenFavoriteIds.filter((x) => x !== f.id),
                         })
                       }
                     >
@@ -116,10 +168,70 @@ export function SettingsSheet({
                 </li>
               ))}
             </ul>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
-              <Input placeholder="example.com" value={url} onChange={(e) => setUrl(e.target.value)} />
-              <Button onClick={addFavorite}>Add</Button>
+
+            {hidden.length > 0 && (
+              <>
+                <Label className="mt-4 block text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+                  Hidden favourites
+                </Label>
+                <ul className="space-y-2">
+                  {hidden.map((f) => (
+                    <li
+                      key={f.id}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border/60 bg-glass/50 px-3 py-2 opacity-70"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm">{f.title}</p>
+                        <p className="truncate text-[11px] text-muted-foreground">{f.url}</p>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Restore"
+                          onClick={() => showFavorite(f.id)}
+                        >
+                          <Eye className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Delete permanently"
+                          onClick={() =>
+                            updateSettings({
+                              favorites: settings.favorites.filter((x) => x.id !== f.id),
+                              hiddenFavoriteIds: settings.hiddenFavoriteIds.filter((x) => x !== f.id),
+                            })
+                          }
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+                <Input placeholder="example.com" value={url} onChange={(e) => setUrl(e.target.value)} />
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Select value={category} onValueChange={(v) => setCategory(v as FavoriteCategory)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {favoriteCategoryOrder.map((id) => (
+                      <SelectItem key={id} value={id}>
+                        {favoriteCategories[id]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button onClick={addFavorite}>Add</Button>
+              </div>
             </div>
           </section>
 
@@ -148,11 +260,33 @@ export function SettingsSheet({
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               Wallpaper
             </Label>
-            <Input
-              placeholder="Custom image URL (blank = built-in)"
-              value={settings.wallpaperUrl ?? ""}
-              onChange={(e) => updateSettings({ wallpaperUrl: e.target.value || null })}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={() => wallpaperInputRef.current?.click()}>
+                Upload image
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => updateSettings({ wallpaperUrl: null })}
+              >
+                Reset to default
+              </Button>
+            </div>
+            <input
+              ref={wallpaperInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void handleImageUpload(e.target.files?.[0], "wallpaperUrl");
+                e.target.value = "";
+              }}
             />
+            <p className="text-[11px] text-muted-foreground">
+              {settings.wallpaperUrl?.startsWith("data:")
+                ? "Using a custom uploaded wallpaper."
+                : `Using built-in wallpaper (${defaultWallpaperPath}).`}
+            </p>
           </section>
 
           <section className="space-y-3">
@@ -164,12 +298,38 @@ export function SettingsSheet({
               value={settings.profileName}
               onChange={(e) => updateSettings({ profileName: e.target.value })}
             />
-            <Input
-              placeholder="Avatar image URL"
-              value={settings.profileAvatarUrl ?? ""}
-              onChange={(e) => updateSettings({ profileAvatarUrl: e.target.value || null })}
+            <div className="flex items-center gap-3">
+              <img
+                src={settings.profileAvatarUrl ?? defaultAvatarPath}
+                alt=""
+                className="size-10 rounded-full border border-glass-border object-cover"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="secondary" onClick={() => avatarInputRef.current?.click()}>
+                  Upload avatar
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => updateSettings({ profileAvatarUrl: defaultAvatarPath })}
+                >
+                  Reset
+                </Button>
+              </div>
+            </div>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void handleImageUpload(e.target.files?.[0], "profileAvatarUrl");
+                e.target.value = "";
+              }}
             />
           </section>
+
+          {imageError ? <p className="text-sm text-destructive">{imageError}</p> : null}
 
           <section className="space-y-3">
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">

@@ -16,6 +16,16 @@ dist-ssr
 .nitro
 *.local
 
+# Env / secrets
+.env
+server/.env
+
+# Companion API
+server/node_modules
+data/*.db
+data/*.db-shm
+data/*.db-wal
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars

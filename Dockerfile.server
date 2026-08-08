@@ -1,0 +1,23 @@
+# Install build tools required for native addons (better-sqlite3)
+FROM node:20-alpine
+
+RUN apk add --no-cache python3 make g++
+
+WORKDIR /app
+
+# 1. Copy only package manifests and install deps inside the container
+COPY server/package*.json ./
+RUN npm install
+
+# 2. Copy application source (node_modules excluded via .dockerignore)
+COPY server/ ./
+RUN rm -rf node_modules/.cache
+
+# 3. Rebuild native addons for this container's arch + musl libc
+RUN npm rebuild better-sqlite3
+
+# 4. Database path for the Docker volume mount
+ENV DB_PATH=/app/data/ap3x.db
+
+EXPOSE 3000
+CMD ["npx", "tsx", "index.ts"]

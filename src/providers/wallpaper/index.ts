@@ -1,15 +1,19 @@
-import wallpaperAsset from "@/assets/ap3x-wallpaper.jpg.asset.json";
+import { defaultWallpaperPath } from "@/state/settings";
 
-export type WallpaperSource = { id: string; label: string; url: string };
+/** Local-only wallpaper sources: built-in public asset or an in-browser data URL. */
+export function isLocalWallpaper(url: string): boolean {
+  if (url.startsWith("data:")) return true;
+  // Same-origin path only — reject protocol-relative (`//cdn…`) and remote URLs.
+  return url.startsWith("/") && !url.startsWith("//");
+}
 
-export const builtInWallpapers: WallpaperSource[] = [
-  { id: "slate", label: "Liquid Slate", url: wallpaperAsset.url },
-];
-
-const envProvider = import.meta.env["VITE_WALLPAPER_PROVIDER"] as string | undefined;
-
+/**
+ * Resolve wallpaper to a local source.
+ * Priority: uploaded data URL / local path → built-in public asset.
+ * Remote http(s) URLs are ignored.
+ */
 export function resolveWallpaper(customUrl: string | null): string {
-  if (customUrl && customUrl.trim().length > 0) return customUrl.trim();
-  if (envProvider && envProvider.startsWith("http")) return envProvider;
-  return wallpaperAsset.url;
+  const trimmed = customUrl?.trim();
+  if (trimmed && isLocalWallpaper(trimmed)) return trimmed;
+  return defaultWallpaperPath;
 }

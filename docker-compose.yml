@@ -1,21 +1,40 @@
 services:
-  homepage:
-    build: .
-    image: ap3x-workspace
-    ports:
-      - "3000:3000"
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    env_file: .env
     environment:
       PORT: 3000
-      # Optional — the homepage works fully without any of these.
-      # VITE_API_URL: http://api:8787
-      # VITE_DEFAULT_SEARCH_ENGINE: duckduckgo
-      # VITE_WALLPAPER_PROVIDER: https://example.com/wallpaper.jpg
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:37811}
+      DB_PATH: /app/data/ap3x.db
+    volumes:
+      - ap3x_data:/app/data
     restart: unless-stopped
 
-  # Optional companion API (feeds, wallpapers, private integrations).
-  # The homepage stays fully usable when this service is absent.
-  # api:
-  #   build: ./server
-  #   ports:
-  #     - "8787:8787"
-  #   restart: unless-stopped
+  homepage:
+    build:
+      context: .
+      dockerfile: Dockerfile.client
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:37810}
+    ports:
+      - "37811:3000"
+    environment:
+      PORT: 3000
+    depends_on:
+      - server
+    restart: unless-stopped
+
+  server-proxy:
+    image: nginx:alpine
+    ports:
+      - "37810:80"
+    volumes:
+      - ./nginx-api-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - server
+    restart: unless-stopped
+
+volumes:
+  ap3x_data:

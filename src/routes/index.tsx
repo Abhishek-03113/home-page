@@ -1,10 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Search } from "lucide-react";
 import { Wallpaper } from "@/components/wallpaper/Wallpaper";
 import { SpotlightSearch } from "@/components/search/SpotlightSearch";
 import { SettingsSheet } from "@/components/shell/SettingsSheet";
-import { hydrateSettings, useSettings } from "@/state/settings";
+import { PanelRail, PanelRestore } from "@/components/shell/PanelRail";
+import {
+  hydrateSettings,
+  useSettings,
+  defaultAvatarPath,
+  updateSettings,
+} from "@/state/settings";
+import { clampPanelWidth } from "@/hooks/use-resizable-panel";
 import { widgetsForSlot } from "@/widgets/registry";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 const title = "AP3X Workspace — a calm browser homepage";
 const description =
@@ -22,12 +31,21 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const RAIL =
-  "relative flex h-full min-h-0 flex-col overflow-hidden rounded-[2.5rem] border border-glass-border bg-glass shadow-[0_8px_32px_rgba(0,0,0,0.3),inset_0_1px_1px_rgba(255,255,255,0.08)] backdrop-blur-3xl";
-
 function Index() {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { widgets } = useSettings();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const layoutRef = useRef<HTMLElement>(null);
+  const isMobile = useIsMobile();
+
+  const {
+    widgets,
+    profileAvatarUrl,
+    profileName,
+    leftPanelWidth,
+    rightPanelWidth,
+    leftPanelHidden,
+    rightPanelHidden,
+  } = useSettings();
 
   useEffect(() => {
     hydrateSettings();
@@ -37,16 +55,58 @@ function Index() {
   const left = widgetsForSlot("left", widgets);
   const right = widgetsForSlot("right", widgets);
 
+  const leftVisible = !isMobile && left.length > 0 && !leftPanelHidden;
+  const rightVisible = !isMobile && right.length > 0 && !rightPanelHidden;
+
+  const layoutStyle = {
+    "--left-panel-width": `${leftPanelWidth}px`,
+    "--right-panel-width": `${rightPanelWidth}px`,
+  } as CSSProperties;
+
+  useEffect(() => {
+    if (isMobile || !layoutRef.current) return;
+
+    const clamp = () => {
+      const w = layoutRef.current!.clientWidth;
+      const nextLeft = clampPanelWidth(
+        leftPanelWidth,
+        w,
+        rightPanelWidth,
+        rightVisible,
+      );
+      const nextRight = clampPanelWidth(
+        rightPanelWidth,
+        w,
+        leftPanelWidth,
+        leftVisible,
+      );
+      if (nextLeft !== leftPanelWidth || nextRight !== rightPanelWidth) {
+        updateSettings({ leftPanelWidth: nextLeft, rightPanelWidth: nextRight });
+      }
+    };
+
+    clamp();
+    window.addEventListener("resize", clamp);
+    return () => window.removeEventListener("resize", clamp);
+  }, [isMobile, leftPanelWidth, rightPanelWidth, leftVisible, rightVisible]);
+
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4 font-sans text-foreground lg:p-6">
       <Wallpaper />
 
-      <main className="relative z-10 grid h-[92vh] w-full grid-cols-1 gap-6 lg:h-[calc(100vh-3rem)] lg:grid-cols-12 lg:gap-8">
+      <main
+        ref={layoutRef}
+        className="ap3x-workspace relative z-10"
+        style={layoutStyle}
+        data-left-visible={leftVisible ? "true" : "false"}
+        data-right-visible={rightVisible ? "true" : "false"}
+      >
         <h1 className="sr-only">AP3X Workspace</h1>
 
-        {left.length > 0 && (
-          <aside className="h-full min-h-0 lg:col-span-3">
-            <div className={RAIL}>
+        {/* Mobile / tablet: stacked left panel */}
+        {isMobile && left.length > 0 && (
+          <aside className="h-full min-h-0">
+            <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-[2.5rem] border border-glass-border bg-glass shadow-[0_8px_32px_rgba(0,0,0,0.3),inset_0_1px_1px_rgba(255,255,255,0.08)] backdrop-blur-3xl">
               {left.map((w, i) => (
                 <div key={w.id} className={w.fill ? "flex min-h-0 flex-1 flex-col" : ""}>
                   {i > 0 && (
@@ -61,23 +121,88 @@ function Index() {
           </aside>
         )}
 
-        <section className="flex flex-col items-center justify-between py-12 lg:col-span-6">
-          <button
-            onClick={ctx.openSettings}
-            aria-label="Open settings"
-            className="grid size-12 place-items-center rounded-full border border-glass-border opacity-30 shadow-xl backdrop-blur-3xl transition-opacity hover:opacity-80"
+        {/* Desktop: resizable left panel */}
+        {leftVisible && (
+          <PanelRail
+            side="left"
+            hidden={false}
+            width={leftPanelWidth}
+            otherPanelWidth={rightPanelWidth}
+            otherPanelVisible={rightVisible}
+            containerRef={layoutRef}
+            onToggleHidden={() => updateSettings({ leftPanelHidden: true })}
+            onWidthCommit={(w) => updateSettings({ leftPanelWidth: w })}
           >
-            <span className="size-2 rounded-full bg-foreground" />
-          </button>
+            {left.map((w, i) => (
+              <div key={w.id} className={w.fill ? "flex min-h-0 flex-1 flex-col" : ""}>
+                {i > 0 && (
+                  <div className="px-8 pb-6">
+                    <div className="h-px w-full bg-gradient-to-r from-transparent via-foreground/15 to-transparent" />
+                  </div>
+                )}
+                {w.render(ctx)}
+              </div>
+            ))}
+          </PanelRail>
+        )}
 
-          <SpotlightSearch />
+        <section className="relative flex min-h-0 flex-col items-center">
+          <div className="absolute top-8 right-0 left-0 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Open search"
+              className="grid size-9 place-items-center rounded-full border border-glass-border text-muted-foreground/60 opacity-0 shadow-lg backdrop-blur-3xl transition-all hover:text-muted-foreground hover:opacity-100 focus:opacity-100 lg:opacity-70"
+            >
+              <Search className="size-4" />
+            </button>
+            <button
+              onClick={ctx.openSettings}
+              aria-label="Open settings"
+              className="grid size-11 place-items-center rounded-full border border-glass-border opacity-80 shadow-xl backdrop-blur-3xl transition-opacity hover:opacity-100"
+            >
+              <img
+                src={profileAvatarUrl ?? defaultAvatarPath}
+                alt={profileName}
+                className="size-9 rounded-full object-cover"
+              />
+            </button>
+          </div>
 
-          <div aria-hidden className="h-12" />
+          <div className="flex w-full flex-1 flex-col items-center justify-center px-4">
+            <p className="hidden text-[10px] tracking-[0.2em] text-muted-foreground/40 uppercase lg:block">
+              <kbd className="rounded border border-glass-border px-1.5 py-0.5 font-mono text-[9px]">
+                ⌘K
+              </kbd>{" "}
+              to search
+            </p>
+          </div>
         </section>
 
-        {right.length > 0 && (
-          <aside className="hidden h-full min-h-0 lg:col-span-3 lg:block">
-            <div className={RAIL}>
+        {/* Desktop: resizable right panel */}
+        {rightVisible && (
+          <PanelRail
+            side="right"
+            hidden={false}
+            width={rightPanelWidth}
+            otherPanelWidth={leftPanelWidth}
+            otherPanelVisible={leftVisible}
+            containerRef={layoutRef}
+            onToggleHidden={() => updateSettings({ rightPanelHidden: true })}
+            onWidthCommit={(w) => updateSettings({ rightPanelWidth: w })}
+          >
+            {right.map((w) => (
+              <div key={w.id} className="flex min-h-0 flex-1 flex-col">
+                {w.render(ctx)}
+              </div>
+            ))}
+          </PanelRail>
+        )}
+
+        {/* Mobile: right panel stacked (feed only on lg+ normally) */}
+        {right.length > 0 && isMobile && (
+          <aside className="h-full min-h-0">
+            <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-[2.5rem] border border-glass-border bg-glass shadow-[0_8px_32px_rgba(0,0,0,0.3),inset_0_1px_1px_rgba(255,255,255,0.08)] backdrop-blur-3xl">
               {right.map((w) => (
                 <div key={w.id} className="flex min-h-0 flex-1 flex-col">
                   {w.render(ctx)}
@@ -88,6 +213,14 @@ function Index() {
         )}
       </main>
 
+      {!isMobile && leftPanelHidden && left.length > 0 && (
+        <PanelRestore side="left" onRestore={() => updateSettings({ leftPanelHidden: false })} />
+      )}
+      {!isMobile && rightPanelHidden && right.length > 0 && (
+        <PanelRestore side="right" onRestore={() => updateSettings({ rightPanelHidden: false })} />
+      )}
+
+      <SpotlightSearch open={searchOpen} onOpenChange={setSearchOpen} />
       <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
