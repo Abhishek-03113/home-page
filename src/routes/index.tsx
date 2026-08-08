@@ -12,9 +12,11 @@ import {
   useSettings,
   defaultAvatarPath,
   updateSettings,
+  getSettings,
 } from "@/state/settings";
 import { useQueryClient } from "@tanstack/react-query";
 import { favoritesQueryKey } from "@/queries/favorites";
+import { syncActiveWallpaperFromServer } from "@/queries/wallpapers";
 import { clampPanelWidth } from "@/hooks/use-resizable-panel";
 import { widgetsForSlot } from "@/widgets/registry";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -56,11 +58,14 @@ function Index() {
   useEffect(() => {
     hydrateSettings();
     if (!hasApi) return;
-    void migrateClientPersistence((id) => {
-      updateSettings({ activeWallpaperId: id });
-    }).then(() => {
+
+    void (async () => {
+      await migrateClientPersistence((id) => {
+        updateSettings({ activeWallpaperId: id });
+      });
+      await syncActiveWallpaperFromServer(getSettings().activeWallpaperId);
       void queryClient.invalidateQueries({ queryKey: favoritesQueryKey });
-    });
+    })();
   }, [queryClient]);
 
   const ctx = { openSettings: () => setSettingsOpen(true) };

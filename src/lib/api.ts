@@ -69,6 +69,15 @@ export async function apiPost<T>(path: string, body: unknown, init?: RequestInit
   });
 }
 
+export async function apiPut<T>(path: string, body: unknown, init?: RequestInit): Promise<T> {
+  return apiFetch<T>(path, {
+    method: "PUT",
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function apiPatch<T>(path: string, body: unknown, init?: RequestInit): Promise<T> {
   return apiFetch<T>(path, {
     method: "PATCH",

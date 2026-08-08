@@ -20,6 +20,10 @@ import {
 } from "@/components/ui/select";
 import { readImageAsDataUrl } from "@/lib/image-upload";
 import { useFavoriteMutations, useFavorites, type FavoriteCategory } from "@/queries/favorites";
+import {
+  useGithubRepositories,
+  useGithubRepositoryMutations,
+} from "@/queries/github-repositories";
 import { useWallpaperMutations } from "@/queries/wallpapers";
 import {
   defaultAvatarPath,
@@ -50,13 +54,20 @@ export function SettingsSheet({
   const settings = useSettings();
   const { data: favorites = [] } = useFavorites();
   const { create, update, remove, reorder } = useFavoriteMutations();
-  const { upload: uploadWallpaper } = useWallpaperMutations();
+  const { data: githubRepos = [] } = useGithubRepositories();
+  const {
+    create: createGithubRepo,
+    update: updateGithubRepo,
+    remove: removeGithubRepo,
+  } = useGithubRepositoryMutations();
+  const { upload: uploadWallpaper, setActive: setActiveWallpaper } = useWallpaperMutations();
 
   const visible = visibleFavorites(favorites);
   const hidden = hiddenFavorites(favorites);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [category, setCategory] = useState<FavoriteCategory>("productivity");
+  const [repoName, setRepoName] = useState("");
   const [imageError, setImageError] = useState<string | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -78,6 +89,17 @@ export function SettingsSheet({
     setUrl("");
   };
 
+  const addGithubRepo = () => {
+    const name = repoName.trim();
+    if (!name) return;
+    createGithubRepo.mutate(
+      { name },
+      {
+        onSuccess: () => setRepoName(""),
+      },
+    );
+  };
+
   const handleAvatarUpload = async (file: File | undefined) => {
     if (!file) return;
     setImageError(null);
@@ -93,8 +115,7 @@ export function SettingsSheet({
     if (!file) return;
     setImageError(null);
     try {
-      const meta = await uploadWallpaper.mutateAsync(file);
-      updateSettings({ activeWallpaperId: meta.id });
+      await uploadWallpaper.mutateAsync(file);
     } catch (error) {
       setImageError(error instanceof Error ? error.message : "Could not upload wallpaper.");
     }
@@ -230,6 +251,64 @@ export function SettingsSheet({
 
           <section className="space-y-3">
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+              GitHub watchlist
+            </Label>
+            <p className="text-[11px] text-muted-foreground">
+              Up to 4 repositories. Org and token stay on the server.
+            </p>
+            <ul className="space-y-2">
+              {githubRepos.map((repo) => (
+                <li
+                  key={repo.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border bg-glass px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm">{repo.name}</p>
+                    <p className="truncate text-[10px] text-muted-foreground/70">
+                      {repo.enabled ? "Watching" : "Paused"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Switch
+                      checked={repo.enabled}
+                      onCheckedChange={(checked) =>
+                        updateGithubRepo.mutate({ id: repo.id, patch: { enabled: checked } })
+                      }
+                      aria-label={repo.enabled ? "Pause repository" : "Watch repository"}
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Remove repository"
+                      onClick={() => removeGithubRepo.mutate(repo.id)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                placeholder="repository-name"
+                value={repoName}
+                onChange={(e) => setRepoName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addGithubRepo();
+                }}
+                disabled={githubRepos.length >= 4 || createGithubRepo.isPending}
+              />
+              <Button
+                onClick={addGithubRepo}
+                disabled={!repoName.trim() || githubRepos.length >= 4 || createGithubRepo.isPending}
+              >
+                Add
+              </Button>
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               Search engine
             </Label>
             <Select
@@ -260,7 +339,8 @@ export function SettingsSheet({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => updateSettings({ activeWallpaperId: null })}
+                onClick={() => setActiveWallpaper.mutate(null)}
+                disabled={setActiveWallpaper.isPending}
               >
                 Reset to default
               </Button>
@@ -279,7 +359,7 @@ export function SettingsSheet({
               {settings.activeWallpaperId
                 ? "Using a custom uploaded wallpaper."
                 : `Using built-in wallpaper (${defaultWallpaperPath}).`}{" "}
-              Uploads up to 5 MB are stored on the server.
+              Uploads up to 5 MB are stored on the server and sync across browsers.
             </p>
           </section>
 
