@@ -1,4 +1,5 @@
 import { OAuth2Client } from "google-auth-library";
+import { primaryClientOrigin } from "./client-origins.ts";
 import {
   deleteGoogleCalendarCredentials,
   getRefreshToken,
@@ -143,9 +144,7 @@ export async function getAuthorizedOAuthClient(): Promise<OAuth2Client> {
 }
 
 export function clientRedirectUrl(status: "connected" | "error", reason?: string): string {
-  const raw = process.env.CLIENT_URL ?? "http://localhost:8080";
-  const base = raw.split(",")[0]?.trim().replace(/\/$/, "") || "http://localhost:8080";
-  const url = new URL(base);
+  const url = new URL(primaryClientOrigin());
   url.searchParams.set("calendar", status);
   if (reason) url.searchParams.set("reason", reason);
   return url.toString();

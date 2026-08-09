@@ -18,6 +18,7 @@ import { githubConnector } from "./signals/connectors/github.ts";
 import { googleCalendarConnector } from "./signals/connectors/google-calendar.ts";
 import { hackerNewsConnector } from "./signals/connectors/hacker-news.ts";
 import { refreshDueSources } from "./signals/engine.ts";
+import { parseClientOrigins } from "./lib/client-origins.ts";
 
 const cloudMode =
   process.env.CLOUD_MODE === "1" || process.env.CLOUD_MODE?.toLowerCase() === "true";
@@ -29,14 +30,6 @@ if (!cloudMode) {
   registerSignalConnector(googleCalendarConnector);
 }
 registerSignalConnector(hackerNewsConnector);
-
-function parseClientOrigins(): string[] {
-  const raw = process.env.CLIENT_URL ?? "http://localhost:8080";
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 const clientOrigins = parseClientOrigins();
 

@@ -182,6 +182,8 @@ export function SettingsSheet({
 
   const remoteBase = getRemoteApiBase();
   const activeBase = getApiBase() || "(same origin / Vite proxy)";
+  const localApiBlockedByHttps =
+    typeof window !== "undefined" && window.location.protocol === "https:";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -202,12 +204,16 @@ export function SettingsSheet({
               <div className="min-w-0">
                 <p className="text-sm">Use local server</p>
                 <p className="text-[11px] text-muted-foreground">
-                  For GitHub and Google Calendar. HTTPS pages cannot call localhost.
+                  {localApiBlockedByHttps
+                    ? "Disabled on HTTPS — open http://localhost:4811 to use a local API for GitHub/Calendar."
+                    : "For GitHub and Google Calendar. Only works from a local (http) homepage."}
                 </p>
               </div>
               <Switch
                 checked={settings.useLocalApi}
+                disabled={localApiBlockedByHttps}
                 onCheckedChange={(checked) => {
+                  if (localApiBlockedByHttps) return;
                   void applyApiTarget({ useLocalApi: checked });
                 }}
                 aria-label="Use local server"

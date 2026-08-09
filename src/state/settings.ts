@@ -119,19 +119,28 @@ export function hydrateSettings() {
   if (hydrated) return;
   hydrated = true;
   const stored = readJSON<Settings & { wallpaperUrl?: string | null }>(KEY, defaultSettings);
+  // HTTPS pages cannot call http://localhost (mixed content) — clear a stuck toggle.
+  const securePageBlocksLocalApi =
+    typeof window !== "undefined" && window.location.protocol === "https:";
+  const useLocalApi = stored.useLocalApi === true && !securePageBlocksLocalApi;
+
   state = {
     ...defaultSettings,
     ...stored,
     activeWallpaperId: migrateActiveWallpaperId(stored),
     profileAvatarUrl: migrateAvatarUrl(stored.profileAvatarUrl ?? null),
     widgets: { ...defaultSettings.widgets, ...stored.widgets },
-    useLocalApi: stored.useLocalApi === true,
+    useLocalApi,
     localApiUrl:
       typeof stored.localApiUrl === "string" && stored.localApiUrl.trim()
         ? stored.localApiUrl.trim().replace(/\/$/, "")
         : DEFAULT_LOCAL_API_URL,
     ...migrateLayout(stored),
   };
+
+  if (stored.useLocalApi === true && !useLocalApi) {
+    writeJSON(KEY, state);
+  }
   emit();
 }
 
