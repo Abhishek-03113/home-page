@@ -41,7 +41,7 @@ function extractWallpaperId(url: string | null | undefined): string | null {
 export async function migrateClientPersistence(
   onWallpaperId: (id: string | null) => void,
 ): Promise<void> {
-  if (!hasApi) return;
+  if (!hasApi()) return;
 
   const flag = readJSON<{ done?: boolean }>(MIGRATION_KEY, {});
   if (flag.done) return;

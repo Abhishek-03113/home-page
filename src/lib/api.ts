@@ -1,17 +1,66 @@
 /**
  * Thin API layer for the Hono companion server.
+ * Base URL comes from VITE_API_URL, or from Settings when "Use local server" is on.
  * When no base URL is configured, read operations return null and
  * write operations throw — the homepage requires the API for persistence.
  */
-const BASE =
+import { getSettings } from "@/state/settings";
+
+const REMOTE_BASE =
   (import.meta.env["VITE_API_URL"] as string | undefined)?.replace(/\/$/, "") ??
   (import.meta.env.DEV ? "" : "");
 
-export const hasApi = BASE.length > 0 || import.meta.env.DEV;
+const DEFAULT_LOCAL_API_URL = "http://localhost:4810";
+
+export function getRemoteApiBase(): string {
+  return REMOTE_BASE;
+}
+
+export function getDefaultLocalApiUrl(): string {
+  return DEFAULT_LOCAL_API_URL;
+}
+
+/** Resolved API origin (no trailing slash). Empty string = same-origin / Vite proxy. */
+export function getApiBase(): string {
+  const settings = getSettings();
+  if (settings.useLocalApi) {
+    const local = settings.localApiUrl.trim().replace(/\/$/, "");
+    return local || DEFAULT_LOCAL_API_URL;
+  }
+  return REMOTE_BASE;
+}
+
+/** True when the resolved API base looks like a local companion server. */
+export function isLocalApiHost(base = getApiBase()): boolean {
+  if (!base) return import.meta.env.DEV;
+  try {
+    const host = new URL(base).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * GitHub / Google Calendar are available when the user opted into the local
+ * server override, or when the active API base is already localhost.
+ */
+export function localIntegrationsAvailable(): boolean {
+  return getSettings().useLocalApi === true || isLocalApiHost();
+}
+
+export function isLocalApiEnabled(): boolean {
+  return localIntegrationsAvailable();
+}
+
+export function hasApi(): boolean {
+  const base = getApiBase();
+  return base.length > 0 || import.meta.env.DEV;
+}
 
 export function apiUrl(path: string): string {
-  if (!hasApi) return path;
-  return `${BASE}${path}`;
+  if (!hasApi()) return path;
+  return `${getApiBase()}${path}`;
 }
 
 export class ApiError extends Error {
@@ -34,7 +83,7 @@ async function parseError(res: Response): Promise<string> {
 }
 
 export async function apiGet<T>(path: string, init?: RequestInit): Promise<T | null> {
-  if (!hasApi) return null;
+  if (!hasApi()) return null;
   try {
     const res = await fetch(apiUrl(path), {
       ...init,
@@ -48,7 +97,7 @@ export async function apiGet<T>(path: string, init?: RequestInit): Promise<T | n
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!hasApi) throw new ApiError(0, "API not configured");
+  if (!hasApi()) throw new ApiError(0, "API not configured");
   const res = await fetch(apiUrl(path), {
     ...init,
     headers: { Accept: "application/json", ...init?.headers },
@@ -92,7 +141,7 @@ export async function apiDelete(path: string, init?: RequestInit): Promise<void>
 }
 
 export async function apiUpload<T>(path: string, file: File, init?: RequestInit): Promise<T> {
-  if (!hasApi) throw new ApiError(0, "API not configured");
+  if (!hasApi()) throw new ApiError(0, "API not configured");
   const form = new FormData();
   form.append("file", file);
   const res = await fetch(apiUrl(path), {
@@ -104,4 +153,25 @@ export async function apiUpload<T>(path: string, file: File, init?: RequestInit)
     throw new ApiError(res.status, await parseError(res));
   }
   return (await res.json()) as T;
+}
+
+export type HealthResponse = {
+  ok: boolean;
+  schemaVersion?: string | null;
+  cloudMode?: boolean;
+  features?: string[];
+};
+
+/** Ping the resolved API `/health` endpoint. */
+export async function pingApiHealth(): Promise<HealthResponse | null> {
+  if (!hasApi()) return null;
+  try {
+    const res = await fetch(apiUrl("/health"), {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as HealthResponse;
+  } catch {
+    return null;
+  }
 }

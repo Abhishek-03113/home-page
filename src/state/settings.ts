@@ -16,6 +16,10 @@ export type Settings = {
   rightPanelWidth: number;
   leftPanelHidden: boolean;
   rightPanelHidden: boolean;
+  /** When true, all API calls go to `localApiUrl` instead of `VITE_API_URL`. */
+  useLocalApi: boolean;
+  /** Local companion server origin (no trailing slash). */
+  localApiUrl: string;
 };
 
 export const favoriteCategories: Record<FavoriteCategory, string> = {
@@ -44,6 +48,8 @@ export const PANEL_MAX_WIDTH = 500;
 export const CENTER_MIN_WIDTH = 360;
 export const DEFAULT_PANEL_WIDTH = 340;
 
+export const DEFAULT_LOCAL_API_URL = "http://localhost:4810";
+
 export const defaultSettings: Settings = {
   activeWallpaperId: null,
   searchEngine: envEngine ?? "google",
@@ -54,6 +60,8 @@ export const defaultSettings: Settings = {
   rightPanelWidth: DEFAULT_PANEL_WIDTH,
   leftPanelHidden: false,
   rightPanelHidden: false,
+  useLocalApi: false,
+  localApiUrl: DEFAULT_LOCAL_API_URL,
 };
 
 const KEY = "settings";
@@ -117,6 +125,11 @@ export function hydrateSettings() {
     activeWallpaperId: migrateActiveWallpaperId(stored),
     profileAvatarUrl: migrateAvatarUrl(stored.profileAvatarUrl ?? null),
     widgets: { ...defaultSettings.widgets, ...stored.widgets },
+    useLocalApi: stored.useLocalApi === true,
+    localApiUrl:
+      typeof stored.localApiUrl === "string" && stored.localApiUrl.trim()
+        ? stored.localApiUrl.trim().replace(/\/$/, "")
+        : DEFAULT_LOCAL_API_URL,
     ...migrateLayout(stored),
   };
   emit();

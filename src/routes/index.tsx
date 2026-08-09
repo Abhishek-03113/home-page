@@ -60,7 +60,7 @@ function Index() {
 
   useEffect(() => {
     hydrateSettings();
-    if (!hasApi) return;
+    if (!hasApi()) return;
 
     void (async () => {
       await migrateClientPersistence((id) => {
