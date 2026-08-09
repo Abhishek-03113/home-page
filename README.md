@@ -78,6 +78,5 @@ Custom wallpapers are uploaded in settings and stored as data URLs in
 
 - Widgets are registered in `src/widgets/registry.tsx` and rendered into the
   left/right rails — add one without touching the shell.
-- Feeds implement `FeedProvider` in `src/providers/feeds/types.ts`.
-- Wallpaper resolution is local-first in `src/providers/wallpaper/`.
+- Signal feed data comes from the companion API (`/api/signals`).
 - Companion API lives in `server/` (Hono + SQLite); see `server/README.md`.
