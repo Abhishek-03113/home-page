@@ -4,14 +4,6 @@ A lightweight, local-first browser homepage: clock, calendar, favourite sites,
 spotlight search and a pluggable signal feed on a liquid-glass surface.
 It works with no backend and no configuration.
 
-## Build with Lovable
-
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
-
 ## Local Setup
 
 ### Option 1 — Docker (recommended)
