@@ -19,19 +19,50 @@ import { googleCalendarConnector } from "./signals/connectors/google-calendar.ts
 import { hackerNewsConnector } from "./signals/connectors/hacker-news.ts";
 import { refreshDueSources } from "./signals/engine.ts";
 
+const cloudMode =
+  process.env.CLOUD_MODE === "1" || process.env.CLOUD_MODE?.toLowerCase() === "true";
+
 runMigrations();
 
-registerSignalConnector(githubConnector);
-registerSignalConnector(googleCalendarConnector);
+if (!cloudMode) {
+  registerSignalConnector(githubConnector);
+  registerSignalConnector(googleCalendarConnector);
+}
 registerSignalConnector(hackerNewsConnector);
+
+function parseClientOrigins(): string[] {
+  const raw = process.env.CLIENT_URL ?? "http://localhost:8080";
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const clientOrigins = parseClientOrigins();
 
 const app = new Hono();
 
 app.use("*", logger());
-app.use("*", cors({ origin: process.env.CLIENT_URL ?? "http://localhost:8080" }));
+app.use(
+  "*",
+  cors({
+    origin: (origin) => {
+      if (!origin) return clientOrigins[0] ?? "*";
+      return clientOrigins.includes(origin) ? origin : null;
+    },
+  }),
+);
 app.use("*", errorHandler);
 
-app.get("/", (c) => c.json({ message: "AP3X API" }));
+app.get("/", (c) =>
+  c.json({
+    message: "AP3X API",
+    cloudMode,
+    features: cloudMode
+      ? ["favorites", "hacker_news", "wallpapers", "favicon"]
+      : ["favorites", "hacker_news", "wallpapers", "favicon", "github", "google_calendar"],
+  }),
+);
 app.route("/health", healthRouter);
 app.route("/api/favorites", favoritesRouter);
 app.route("/api/wallpapers", wallpapersRouter);
@@ -40,13 +71,18 @@ app.route("/api/assets/wallpapers", wallpaperAssetsRouter);
 app.route("/api/assets/favicons", faviconAssetsRouter);
 app.route("/api/signals", signalsRouter);
 app.route("/api/signal-sources", signalSourcesRouter);
-app.route("/api/github/repositories", githubRepositoriesRouter);
-app.route("/api/calendar", calendarRouter);
+
+if (!cloudMode) {
+  app.route("/api/github/repositories", githubRepositoriesRouter);
+  app.route("/api/calendar", calendarRouter);
+}
 
 const PORT = Number(process.env.PORT ?? 8787);
 
 const server = serve({ fetch: app.fetch, port: PORT }, () => {
-  console.log(`AP3X API running on http://localhost:${PORT}`);
+  console.log(
+    `AP3X API running on http://localhost:${PORT}${cloudMode ? " (CLOUD_MODE)" : ""}`,
+  );
 
   // Initial refresh, then poll due sources about once a minute.
   void refreshDueSources();

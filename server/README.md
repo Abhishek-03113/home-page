@@ -57,13 +57,20 @@ In Docker, the API is reached via the nginx proxy at **http://localhost:4810**
 | Variable | Default (local) | Purpose |
 | --- | --- | --- |
 | `PORT` | `8787` | Listen port (`3000` in Docker) |
-| `CLIENT_URL` | `http://localhost:8080` | CORS origin + OAuth return URL |
+| `CLIENT_URL` | `http://localhost:8080` | CORS origin(s) + OAuth return URL (comma-separated allowlist OK) |
 | `DB_PATH` | `../data/ap3x.db` | SQLite file path |
+| `CLOUD_MODE` | unset | When `1`/`true`, expose only favourites + HN (+ wallpapers/favicon); skip GitHub/Calendar |
 | `GITHUB_TOKEN` | — | Server-only GitHub PAT |
 | `GITHUB_ORGANIZATION` | — | Server-only GitHub org |
 | `GOOGLE_CLIENT_ID` | — | Server-only Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | — | Server-only Google OAuth client secret |
 | `GOOGLE_REDIRECT_URI` | — | OAuth callback (must match Google Cloud) |
+
+### Cloud mode (Render / split deploy)
+
+Set `CLOUD_MODE=1` on the hosted API so GitHub and Google Calendar stay local-only.
+Mount a persistent disk for `DB_PATH` / `DATA_PATH` so SQLite survives redeploys.
+Point the client `VITE_API_URL` at this service; users can switch back to a local API from Settings for GitHub/Calendar.
 
 Repo watchlist is stored in SQLite (`github_repositories`) and managed via the API / Settings UI — not env vars.
 
