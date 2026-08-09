@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost, localIntegrationsAvailable } from "@/lib/api";
 import { signalsQueryKey } from "@/queries/signals";
+import { useSettings } from "@/state/settings";
 
 export type GithubRepository = {
   id: string;
@@ -14,12 +15,19 @@ export type GithubRepository = {
 export const githubRepositoriesQueryKey = ["github-repositories"] as const;
 
 export function useGithubRepositories() {
+  const settings = useSettings();
+  const enabled = localIntegrationsAvailable();
   return useQuery({
-    queryKey: githubRepositoriesQueryKey,
+    queryKey: [
+      ...githubRepositoriesQueryKey,
+      settings.useLocalApi ? "local" : "remote",
+      settings.localApiUrl,
+    ] as const,
     queryFn: async () => {
       const data = await apiGet<GithubRepository[]>("/api/github/repositories");
       return data ?? [];
     },
+    enabled,
     staleTime: 30_000,
   });
 }

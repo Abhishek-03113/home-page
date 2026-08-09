@@ -13,8 +13,9 @@ export function faviconUrlForPage(pageUrl: string): string {
 }
 
 export function useFavicon(pageUrl: string) {
+  const apiBase = apiUrl("");
   return useQuery({
-    queryKey: ["favicon", pageUrl],
+    queryKey: ["favicon", apiBase, pageUrl],
     queryFn: async () => {
       const data = await apiGet<FaviconResponse>(`/api/favicon?url=${encodeURIComponent(pageUrl)}`);
       if (!data?.url) return null;

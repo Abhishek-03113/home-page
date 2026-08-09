@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiDelete, apiFetch, apiGet, apiPatch, apiPost } from "@/lib/api";
+import { useSettings } from "@/state/settings";
 
 export type FavoriteCategory = "work" | "social" | "media" | "productivity" | "reading";
 
@@ -19,8 +20,10 @@ export type Favorite = {
 export const favoritesQueryKey = ["favorites"] as const;
 
 export function useFavorites() {
+  const { useLocalApi } = useSettings();
+  const apiTarget = useLocalApi ? "local" : "remote";
   return useQuery({
-    queryKey: favoritesQueryKey,
+    queryKey: [...favoritesQueryKey, apiTarget] as const,
     queryFn: async () => {
       const data = await apiGet<Favorite[]>("/api/favorites");
       return data ?? [];

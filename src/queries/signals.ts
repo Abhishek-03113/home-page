@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
+import { useSettings } from "@/state/settings";
 
 export type SignalSeverity = "info" | "success" | "warning" | "error";
 
@@ -31,8 +32,11 @@ export const PAGE_SIZE = 10;
 
 export const signalsQueryKey = ["signals"] as const;
 
-export function signalsInfiniteQueryKey(filter: SignalFilter) {
-  return [...signalsQueryKey, "infinite", filter] as const;
+export function signalsInfiniteQueryKey(
+  filter: SignalFilter,
+  apiTarget: "local" | "remote" = "remote",
+) {
+  return [...signalsQueryKey, "infinite", filter, apiTarget] as const;
 }
 
 function sourceParam(filter: SignalFilter): string | undefined {
@@ -41,8 +45,10 @@ function sourceParam(filter: SignalFilter): string | undefined {
 }
 
 export function useInfiniteSignals(filter: SignalFilter = "all") {
+  const { useLocalApi } = useSettings();
+  const apiTarget = useLocalApi ? "local" : "remote";
   return useInfiniteQuery({
-    queryKey: signalsInfiniteQueryKey(filter),
+    queryKey: signalsInfiniteQueryKey(filter, apiTarget),
     queryFn: async ({ pageParam }): Promise<SignalsPage> => {
       const params = new URLSearchParams({
         limit: String(PAGE_SIZE),
