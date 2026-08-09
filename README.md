@@ -74,7 +74,7 @@ The default wallpaper is the local file at `public/assets/ap3x-wallpaper.png`.
 Custom wallpapers are uploaded in settings and stored as data URLs in
 `localStorage` — no remote image fetch.
 
-## Extending
+### Extending
 
 - Widgets are registered in `src/widgets/registry.tsx` and rendered into the
   left/right rails — add one without touching the shell.
