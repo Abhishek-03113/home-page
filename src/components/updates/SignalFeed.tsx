@@ -30,11 +30,18 @@ import {
   type SignalFilter,
 } from "@/queries/signals";
 import { connectGoogleCalendar, useCalendarStatus } from "@/queries/calendar";
+import { localIntegrationsAvailable } from "@/lib/api";
+import { useSettings } from "@/state/settings";
 
-const FILTERS: { id: SignalFilter; label: string }[] = [
+const ALL_FILTERS: { id: SignalFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "google_calendar", label: "Today" },
   { id: "github", label: "GitHub" },
+  { id: "hacker_news", label: "Hacker News" },
+];
+
+const REMOTE_FILTERS: { id: SignalFilter; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "hacker_news", label: "Hacker News" },
 ];
 
@@ -362,7 +369,20 @@ function CalendarSection({ signals }: { signals: Signal[] }) {
 }
 
 export function SignalFeed() {
+  const settings = useSettings();
+  const localIntegrations = localIntegrationsAvailable();
+  const filters = useMemo(
+    () => (localIntegrations ? ALL_FILTERS : REMOTE_FILTERS),
+    [localIntegrations],
+  );
   const [filter, setFilter] = useState<SignalFilter>("all");
+
+  useEffect(() => {
+    if (!filters.some((item) => item.id === filter)) {
+      setFilter("all");
+    }
+  }, [filters, filter, settings.useLocalApi, settings.localApiUrl]);
+
   const {
     data,
     isError,
@@ -426,7 +446,7 @@ export function SignalFeed() {
         </div>
 
         <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Signal sources">
-          {FILTERS.map((item) => {
+          {filters.map((item) => {
             const active = filter === item.id;
             return (
               <button

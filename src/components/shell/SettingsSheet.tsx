@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, Trash2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Sheet,
   SheetContent,
@@ -19,6 +20,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { readImageAsDataUrl } from "@/lib/image-upload";
+import {
+  getApiBase,
+  getDefaultLocalApiUrl,
+  getRemoteApiBase,
+  localIntegrationsAvailable,
+  pingApiHealth,
+} from "@/lib/api";
+import { invalidateApiDependentQueries } from "@/lib/invalidate-api-queries";
 import { useFavoriteMutations, useFavorites, type FavoriteCategory } from "@/queries/favorites";
 import {
   useGithubRepositories,
@@ -57,6 +66,8 @@ export function SettingsSheet({
   onOpenChange: (v: boolean) => void;
 }) {
   const settings = useSettings();
+  const queryClient = useQueryClient();
+  const localIntegrations = localIntegrationsAvailable();
   const { data: favorites = [] } = useFavorites();
   const { create, update, remove, reorder } = useFavoriteMutations();
   const { data: githubRepos = [] } = useGithubRepositories();
@@ -77,8 +88,37 @@ export function SettingsSheet({
   const [category, setCategory] = useState<FavoriteCategory>("productivity");
   const [repoName, setRepoName] = useState("");
   const [imageError, setImageError] = useState<string | null>(null);
+  const [localUrlDraft, setLocalUrlDraft] = useState(settings.localApiUrl);
+  const [healthLabel, setHealthLabel] = useState<string | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setLocalUrlDraft(settings.localApiUrl);
+  }, [settings.localApiUrl]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setHealthLabel("Checking…");
+    void pingApiHealth().then((health) => {
+      if (cancelled) return;
+      if (!health?.ok) {
+        setHealthLabel("Unreachable");
+        return;
+      }
+      const mode = health.cloudMode ? "cloud" : "full";
+      setHealthLabel(`OK (${mode})`);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, settings.useLocalApi, settings.localApiUrl]);
+
+  const applyApiTarget = async (patch: { useLocalApi?: boolean; localApiUrl?: string }) => {
+    updateSettings(patch);
+    await invalidateApiDependentQueries(queryClient);
+  };
 
   const addFavorite = () => {
     const trimmed = url.trim();
@@ -140,15 +180,66 @@ export function SettingsSheet({
     reorder.mutate(next);
   };
 
+  const remoteBase = getRemoteApiBase();
+  const activeBase = getApiBase() || "(same origin / Vite proxy)";
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto border-glass-border bg-background/80 backdrop-blur-2xl sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Workspace settings</SheetTitle>
-          <SheetDescription>Preferences sync to your local AP3X server.</SheetDescription>
+          <SheetDescription>
+            Favourites and Hacker News use the API server. GitHub and Calendar need a local server.
+          </SheetDescription>
         </SheetHeader>
 
         <div className="space-y-8 p-4">
+          <section className="space-y-3">
+            <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+              API server
+            </Label>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm">Use local server</p>
+                <p className="text-[11px] text-muted-foreground">
+                  For GitHub and Google Calendar. HTTPS pages cannot call localhost.
+                </p>
+              </div>
+              <Switch
+                checked={settings.useLocalApi}
+                onCheckedChange={(checked) => {
+                  void applyApiTarget({ useLocalApi: checked });
+                }}
+                aria-label="Use local server"
+              />
+            </div>
+            {settings.useLocalApi ? (
+              <div className="space-y-2">
+                <Input
+                  value={localUrlDraft}
+                  placeholder={getDefaultLocalApiUrl()}
+                  onChange={(e) => setLocalUrlDraft(e.target.value)}
+                  onBlur={() => {
+                    const next = localUrlDraft.trim().replace(/\/$/, "") || getDefaultLocalApiUrl();
+                    setLocalUrlDraft(next);
+                    if (next !== settings.localApiUrl) {
+                      void applyApiTarget({ localApiUrl: next });
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    (e.target as HTMLInputElement).blur();
+                  }}
+                />
+              </div>
+            ) : null}
+            <p className="text-[11px] text-muted-foreground">
+              Active: {activeBase}
+              {remoteBase ? ` · Remote default: ${remoteBase}` : null}
+              {healthLabel ? ` · ${healthLabel}` : null}
+            </p>
+          </section>
+
           <section className="space-y-3">
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               Visible favourites
@@ -261,86 +352,100 @@ export function SettingsSheet({
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               GitHub watchlist
             </Label>
-            <p className="text-[11px] text-muted-foreground">
-              Up to 4 repositories. Org and token stay on the server.
-            </p>
-            <ul className="space-y-2">
-              {githubRepos.map((repo) => (
-                <li
-                  key={repo.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border bg-glass px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm">{repo.name}</p>
-                    <p className="truncate text-[10px] text-muted-foreground/70">
-                      {repo.enabled ? "Watching" : "Paused"}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Switch
-                      checked={repo.enabled}
-                      onCheckedChange={(checked) =>
-                        updateGithubRepo.mutate({ id: repo.id, patch: { enabled: checked } })
-                      }
-                      aria-label={repo.enabled ? "Pause repository" : "Watch repository"}
-                    />
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label="Remove repository"
-                      onClick={() => removeGithubRepo.mutate(repo.id)}
+            {localIntegrations ? (
+              <>
+                <p className="text-[11px] text-muted-foreground">
+                  Up to 4 repositories. Org and token stay on the server.
+                </p>
+                <ul className="space-y-2">
+                  {githubRepos.map((repo) => (
+                    <li
+                      key={repo.id}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border bg-glass px-3 py-2"
                     >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                placeholder="repository-name"
-                value={repoName}
-                onChange={(e) => setRepoName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") addGithubRepo();
-                }}
-                disabled={githubRepos.length >= 4 || createGithubRepo.isPending}
-              />
-              <Button
-                onClick={addGithubRepo}
-                disabled={!repoName.trim() || githubRepos.length >= 4 || createGithubRepo.isPending}
-              >
-                Add
-              </Button>
-            </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm">{repo.name}</p>
+                        <p className="truncate text-[10px] text-muted-foreground/70">
+                          {repo.enabled ? "Watching" : "Paused"}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Switch
+                          checked={repo.enabled}
+                          onCheckedChange={(checked) =>
+                            updateGithubRepo.mutate({ id: repo.id, patch: { enabled: checked } })
+                          }
+                          aria-label={repo.enabled ? "Pause repository" : "Watch repository"}
+                        />
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Remove repository"
+                          onClick={() => removeGithubRepo.mutate(repo.id)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    placeholder="repository-name"
+                    value={repoName}
+                    onChange={(e) => setRepoName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") addGithubRepo();
+                    }}
+                    disabled={githubRepos.length >= 4 || createGithubRepo.isPending}
+                  />
+                  <Button
+                    onClick={addGithubRepo}
+                    disabled={!repoName.trim() || githubRepos.length >= 4 || createGithubRepo.isPending}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">
+                Requires local server. Enable &quot;Use local server&quot; above.
+              </p>
+            )}
           </section>
 
           <section className="space-y-3">
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               Calendar
             </Label>
-            {calendarConnected ? (
-              <>
-                <p className="text-sm text-foreground/90">Google Calendar</p>
-                <p className="text-[11px] text-muted-foreground">Connected</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => disconnectCalendar.mutate()}
-                  disabled={disconnectCalendar.isPending}
-                >
-                  Disconnect
-                </Button>
-              </>
+            {localIntegrations ? (
+              calendarConnected ? (
+                <>
+                  <p className="text-sm text-foreground/90">Google Calendar</p>
+                  <p className="text-[11px] text-muted-foreground">Connected</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => disconnectCalendar.mutate()}
+                    disabled={disconnectCalendar.isPending}
+                  >
+                    Disconnect
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="text-[11px] text-muted-foreground">
+                    Connect your Google Calendar
+                  </p>
+                  <Button type="button" onClick={() => connectGoogleCalendar()}>
+                    Connect Google Calendar
+                  </Button>
+                </>
+              )
             ) : (
-              <>
-                <p className="text-[11px] text-muted-foreground">
-                  Connect your Google Calendar
-                </p>
-                <Button type="button" onClick={() => connectGoogleCalendar()}>
-                  Connect Google Calendar
-                </Button>
-              </>
+              <p className="text-[11px] text-muted-foreground">
+                Requires local server. Enable &quot;Use local server&quot; above.
+              </p>
             )}
           </section>
 
