@@ -38,6 +38,6 @@ primary_region = "bom"
 
 # After the first successful deploy, create a volume and uncomment:
 #   fly volumes create ap3x_data --region bom --size 1
-# [mounts]
-#   source = "ap3x_data"
-#   destination = "/app/data"
+[mounts]
+  source = "ap3x_data"
+  destination = "/app/data"
