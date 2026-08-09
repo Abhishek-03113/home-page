@@ -29,6 +29,7 @@ RUN apk add --no-cache su-exec \
     && chown -R ap3x:ap3x /app
 
 COPY --from=build --chown=ap3x:ap3x /app /app
+COPY public/favicon.svg /app/public/favicon.svg
 COPY server/docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
 
