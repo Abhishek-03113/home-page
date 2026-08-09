@@ -1,9 +1,4 @@
-import {
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useResizablePanel } from "@/hooks/use-resizable-panel";
 
@@ -44,7 +39,7 @@ export function PanelRail({
     otherPanelVisible,
   });
 
-  const CloseIcon = side === "left" ? PanelLeftClose : PanelRightClose;
+  const CloseIcon = side === "left" ? ChevronLeft : ChevronRight;
 
   return (
     <aside
@@ -59,10 +54,12 @@ export function PanelRail({
           type="button"
           onClick={onToggleHidden}
           aria-label={side === "left" ? "Hide Station Hub" : "Hide Signal Feed"}
-          className="absolute top-4 z-10 rounded-lg p-1.5 text-muted-foreground/50 transition-colors hover:bg-foreground/5 hover:text-muted-foreground"
+          title={side === "left" ? "Hide Station Hub" : "Hide Signal Feed"}
+          className="group absolute top-4 z-10 inline-flex size-8 items-center justify-center rounded-lg border border-glass-border bg-background/40 text-muted-foreground/70 backdrop-blur-md transition-all duration-200 hover:border-accent/50 hover:bg-accent/10 hover:text-accent active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           style={side === "left" ? { right: "1rem" } : { left: "1rem" }}
         >
-          <CloseIcon className="size-3.5" />
+          <CloseIcon className="size-[18px]" strokeWidth={2.5} aria-hidden />
+          <span className="pointer-events-none absolute inset-0 -z-10 rounded-lg bg-accent/20 opacity-0 blur-md transition-opacity duration-200 group-hover:opacity-100" />
         </button>
 
         {children}
@@ -88,7 +85,7 @@ type PanelRestoreProps = {
 };
 
 export function PanelRestore({ side, onRestore }: PanelRestoreProps) {
-  const OpenIcon = side === "left" ? PanelLeftOpen : PanelRightOpen;
+  const OpenIcon = side === "left" ? ChevronRight : ChevronLeft;
   const label = side === "left" ? "Station Hub" : "Signal Feed";
 
   return (
@@ -98,19 +95,16 @@ export function PanelRestore({ side, onRestore }: PanelRestoreProps) {
       aria-label={`Show ${label}`}
       title={`Show ${label}`}
       className={[
-        "absolute top-4 z-40",
-        "inline-flex items-center gap-2 border border-glass-border bg-background/90 px-3 py-2.5",
-        "text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground",
-        "shadow-[0_8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.08)]",
-        "backdrop-blur-xl transition-all hover:border-accent/50 hover:bg-background hover:text-accent",
+        "group absolute top-4 z-40 flex flex-col items-center gap-2",
+        "rounded-xl border border-glass-border bg-glass px-1.5 py-2",
+        "text-muted-foreground/50 backdrop-blur-xl transition-all duration-300",
+        "hover:border-accent/40 hover:bg-accent/10 hover:text-accent",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
-        side === "left"
-          ? "left-0 rounded-r-full border-l-0 pl-2"
-          : "right-0 flex-row-reverse rounded-l-full border-r-0 pr-2",
+        side === "left" ? "left-0" : "right-0",
       ].join(" ")}
     >
-      <OpenIcon className="size-4 shrink-0" aria-hidden />
-      <span>{label}</span>
+      <OpenIcon className="size-[18px] shrink-0" strokeWidth={2.5} aria-hidden />
+      <span className="h-8 w-1 rounded-full bg-accent/0 transition-colors duration-500 group-hover:bg-accent/40" />
     </button>
   );
 }
