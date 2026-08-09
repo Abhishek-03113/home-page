@@ -23,7 +23,10 @@ import { readImageAsDataUrl } from "@/lib/image-upload";
 import {
   getApiBase,
   getDefaultLocalApiUrl,
+  getLocalApiPort,
   getRemoteApiBase,
+  LOCAL_API_PORT_PRESETS,
+  localApiUrlFromPort,
   localIntegrationsAvailable,
   pingApiHealth,
 } from "@/lib/api";
@@ -88,13 +91,15 @@ export function SettingsSheet({
   const [category, setCategory] = useState<FavoriteCategory>("productivity");
   const [repoName, setRepoName] = useState("");
   const [imageError, setImageError] = useState<string | null>(null);
-  const [localUrlDraft, setLocalUrlDraft] = useState(settings.localApiUrl);
+  const [localPortDraft, setLocalPortDraft] = useState(() =>
+    String(getLocalApiPort(settings.localApiUrl)),
+  );
   const [healthLabel, setHealthLabel] = useState<string | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setLocalUrlDraft(settings.localApiUrl);
+    setLocalPortDraft(String(getLocalApiPort(settings.localApiUrl)));
   }, [settings.localApiUrl]);
 
   useEffect(() => {
@@ -118,6 +123,15 @@ export function SettingsSheet({
   const applyApiTarget = async (patch: { useLocalApi?: boolean; localApiUrl?: string }) => {
     updateSettings(patch);
     await invalidateApiDependentQueries(queryClient);
+  };
+
+  const commitLocalPort = (raw: string) => {
+    const parsed = Number.parseInt(raw.trim(), 10);
+    const next = localApiUrlFromPort(parsed);
+    setLocalPortDraft(String(getLocalApiPort(next)));
+    if (next !== settings.localApiUrl) {
+      void applyApiTarget({ localApiUrl: next });
+    }
   };
 
   const addFavorite = () => {
@@ -219,24 +233,54 @@ export function SettingsSheet({
                 aria-label="Use local server"
               />
             </div>
-            {settings.useLocalApi ? (
+            {settings.useLocalApi && !localApiBlockedByHttps ? (
               <div className="space-y-2">
-                <Input
-                  value={localUrlDraft}
-                  placeholder={getDefaultLocalApiUrl()}
-                  onChange={(e) => setLocalUrlDraft(e.target.value)}
-                  onBlur={() => {
-                    const next = localUrlDraft.trim().replace(/\/$/, "") || getDefaultLocalApiUrl();
-                    setLocalUrlDraft(next);
-                    if (next !== settings.localApiUrl) {
-                      void applyApiTarget({ localApiUrl: next });
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter") return;
-                    (e.target as HTMLInputElement).blur();
-                  }}
-                />
+                <Label htmlFor="local-api-port" className="text-xs text-muted-foreground">
+                  Localhost port
+                </Label>
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 text-xs text-muted-foreground">http://localhost:</span>
+                  <Input
+                    id="local-api-port"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={65535}
+                    className="w-28"
+                    value={localPortDraft}
+                    placeholder={String(getLocalApiPort(getDefaultLocalApiUrl()))}
+                    onChange={(e) => setLocalPortDraft(e.target.value)}
+                    onBlur={() => commitLocalPort(localPortDraft)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      (e.target as HTMLInputElement).blur();
+                    }}
+                    aria-label="Local API port"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {LOCAL_API_PORT_PRESETS.map((preset) => {
+                    const active = getLocalApiPort(settings.localApiUrl) === preset.port;
+                    return (
+                      <Button
+                        key={preset.port}
+                        type="button"
+                        size="sm"
+                        variant={active ? "default" : "outline"}
+                        className="h-7 text-[11px]"
+                        onClick={() => {
+                          setLocalPortDraft(String(preset.port));
+                          commitLocalPort(String(preset.port));
+                        }}
+                      >
+                        {preset.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Target: {settings.localApiUrl || getDefaultLocalApiUrl()}
+                </p>
               </div>
             ) : null}
             <p className="text-[11px] text-muted-foreground">
