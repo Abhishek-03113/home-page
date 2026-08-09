@@ -20,6 +20,35 @@ export function getDefaultLocalApiUrl(): string {
   return DEFAULT_LOCAL_API_URL;
 }
 
+/** Default local API listen port (Docker nginx proxy). */
+export const DEFAULT_LOCAL_API_PORT = 4810;
+
+/** Common local API ports users can pick in Settings. */
+export const LOCAL_API_PORT_PRESETS = [
+  { port: 4810, label: "4810 · Docker proxy" },
+  { port: 8787, label: "8787 · Direct server" },
+] as const;
+
+/** Parse a port from a local API origin; falls back to the default. */
+export function getLocalApiPort(url = getDefaultLocalApiUrl()): number {
+  try {
+    const parsed = new URL(url);
+    if (parsed.port) return Number(parsed.port);
+    return parsed.protocol === "https:" ? 443 : 80;
+  } catch {
+    return DEFAULT_LOCAL_API_PORT;
+  }
+}
+
+/** Build `http://localhost:<port>` (no trailing slash). */
+export function localApiUrlFromPort(port: number): string {
+  const safe =
+    Number.isFinite(port) && port >= 1 && port <= 65535
+      ? Math.trunc(port)
+      : DEFAULT_LOCAL_API_PORT;
+  return `http://localhost:${safe}`;
+}
+
 /** Resolved API origin (no trailing slash). Empty string = same-origin / Vite proxy. */
 export function getApiBase(): string {
   const settings = getSettings();
