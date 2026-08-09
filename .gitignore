@@ -7,6 +7,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies / build
 node_modules
 dist
 dist-ssr
@@ -15,6 +16,7 @@ dist-ssr
 .tanstack/**
 .nitro
 *.local
+.vercel
 
 # Env / secrets
 .env
@@ -22,10 +24,22 @@ server/.env
 
 # Companion API
 server/node_modules
-data/*.db
-data/*.db-shm
-data/*.db-wal
-data/assets/
+data/*
+!data/.gitkeep
+
+# Backups / OS junk
+*.bak
+*.corrupt.bak
+.DS_Store
+
+# Hosting platform configs (keep deploy settings out of the repo)
+fly.toml
+vercel.json
+render.yaml
+render.yml
+.netlify
+railway.toml
+railway.json
 
 # Wrangler / Cloudflare
 .wrangler/
@@ -35,11 +49,8 @@ data/assets/
 .vscode/*
 !.vscode/extensions.json
 .idea
-.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-
-data/ 

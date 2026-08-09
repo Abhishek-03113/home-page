@@ -66,7 +66,7 @@ In Docker, the API is reached via the nginx proxy at **http://localhost:4810**
 | `GOOGLE_CLIENT_SECRET` | — | Server-only Google OAuth client secret |
 | `GOOGLE_REDIRECT_URI` | — | OAuth callback (must match Google Cloud) |
 
-### Cloud mode (Render / split deploy)
+### Cloud mode (split deploy)
 
 Set `CLOUD_MODE=1` on the hosted API so GitHub and Google Calendar stay local-only.
 Mount a persistent disk for `DB_PATH` / `DATA_PATH` so SQLite survives redeploys.
