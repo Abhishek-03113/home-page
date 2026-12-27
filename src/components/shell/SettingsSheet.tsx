@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   Sheet,
   SheetContent,
@@ -20,27 +21,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { readImageAsDataUrl } from "@/lib/image-upload";
-import {
-  getApiBase,
-  getDefaultLocalApiUrl,
-  getLocalApiPort,
-  getRemoteApiBase,
-  LOCAL_API_PORT_PRESETS,
-  localApiUrlFromPort,
-  localIntegrationsAvailable,
-  pingApiHealth,
-} from "@/lib/api";
-import { invalidateApiDependentQueries } from "@/lib/invalidate-api-queries";
+import { exportBackup, importBackup } from "@/lib/backup";
 import { useFavoriteMutations, useFavorites, type FavoriteCategory } from "@/queries/favorites";
 import {
+  MAX_REPOSITORIES,
   useGithubRepositories,
   useGithubRepositoryMutations,
 } from "@/queries/github-repositories";
-import {
-  connectGoogleCalendar,
-  useCalendarMutations,
-  useCalendarStatus,
-} from "@/queries/calendar";
 import { useWallpaperMutations } from "@/queries/wallpapers";
 import {
   defaultAvatarPath,
@@ -70,7 +57,6 @@ export function SettingsSheet({
 }) {
   const settings = useSettings();
   const queryClient = useQueryClient();
-  const localIntegrations = localIntegrationsAvailable();
   const { data: favorites = [] } = useFavorites();
   const { create, update, remove, reorder } = useFavoriteMutations();
   const { data: githubRepos = [] } = useGithubRepositories();
@@ -79,10 +65,7 @@ export function SettingsSheet({
     update: updateGithubRepo,
     remove: removeGithubRepo,
   } = useGithubRepositoryMutations();
-  const { data: calendarStatus } = useCalendarStatus();
-  const { disconnect: disconnectCalendar } = useCalendarMutations();
-  const { upload: uploadWallpaper, setActive: setActiveWallpaper } = useWallpaperMutations();
-  const calendarConnected = calendarStatus?.connected === true;
+  const { upload: uploadWallpaper, reset: resetWallpaper } = useWallpaperMutations();
 
   const visible = visibleFavorites(favorites);
   const hidden = hiddenFavorites(favorites);
@@ -91,48 +74,9 @@ export function SettingsSheet({
   const [category, setCategory] = useState<FavoriteCategory>("productivity");
   const [repoName, setRepoName] = useState("");
   const [imageError, setImageError] = useState<string | null>(null);
-  const [localPortDraft, setLocalPortDraft] = useState(() =>
-    String(getLocalApiPort(settings.localApiUrl)),
-  );
-  const [healthLabel, setHealthLabel] = useState<string | null>(null);
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
+  const backupInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setLocalPortDraft(String(getLocalApiPort(settings.localApiUrl)));
-  }, [settings.localApiUrl]);
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    setHealthLabel("Checking…");
-    void pingApiHealth().then((health) => {
-      if (cancelled) return;
-      if (!health?.ok) {
-        setHealthLabel("Unreachable");
-        return;
-      }
-      const mode = health.cloudMode ? "cloud" : "full";
-      setHealthLabel(`OK (${mode})`);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, settings.useLocalApi, settings.localApiUrl]);
-
-  const applyApiTarget = async (patch: { useLocalApi?: boolean; localApiUrl?: string }) => {
-    updateSettings(patch);
-    await invalidateApiDependentQueries(queryClient);
-  };
-
-  const commitLocalPort = (raw: string) => {
-    const parsed = Number.parseInt(raw.trim(), 10);
-    const next = localApiUrlFromPort(parsed);
-    setLocalPortDraft(String(getLocalApiPort(next)));
-    if (next !== settings.localApiUrl) {
-      void applyApiTarget({ localApiUrl: next });
-    }
-  };
 
   const addFavorite = () => {
     const trimmed = url.trim();
@@ -160,6 +104,17 @@ export function SettingsSheet({
         onSuccess: () => setRepoName(""),
       },
     );
+  };
+
+  const handleImport = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const count = await importBackup(file);
+      await queryClient.invalidateQueries();
+      toast.success(`Imported ${count} favourites`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not import that file.");
+    }
   };
 
   const handleAvatarUpload = async (file: File | undefined) => {
@@ -194,102 +149,15 @@ export function SettingsSheet({
     reorder.mutate(next);
   };
 
-  const remoteBase = getRemoteApiBase();
-  const activeBase = getApiBase() || "(same origin / Vite proxy)";
-  const localApiBlockedByHttps =
-    typeof window !== "undefined" && window.location.protocol === "https:";
-
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto border-glass-border bg-background/80 backdrop-blur-2xl sm:max-w-md">
         <SheetHeader>
           <SheetTitle>Workspace settings</SheetTitle>
-          <SheetDescription>
-            Favourites and Hacker News use the API server. GitHub and Calendar need a local server.
-          </SheetDescription>
+          <SheetDescription>Everything here is saved in this browser only.</SheetDescription>
         </SheetHeader>
 
         <div className="space-y-8 p-4">
-          <section className="space-y-3">
-            <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              API server
-            </Label>
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm">Use local server</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {localApiBlockedByHttps
-                    ? "Disabled on HTTPS — open http://localhost:4811 to use a local API for GitHub/Calendar."
-                    : "For GitHub and Google Calendar. Only works from a local (http) homepage."}
-                </p>
-              </div>
-              <Switch
-                checked={settings.useLocalApi}
-                disabled={localApiBlockedByHttps}
-                onCheckedChange={(checked) => {
-                  if (localApiBlockedByHttps) return;
-                  void applyApiTarget({ useLocalApi: checked });
-                }}
-                aria-label="Use local server"
-              />
-            </div>
-            {settings.useLocalApi && !localApiBlockedByHttps ? (
-              <div className="space-y-2">
-                <Label htmlFor="local-api-port" className="text-xs text-muted-foreground">
-                  Localhost port
-                </Label>
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 text-xs text-muted-foreground">http://localhost:</span>
-                  <Input
-                    id="local-api-port"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={65535}
-                    className="w-28"
-                    value={localPortDraft}
-                    placeholder={String(getLocalApiPort(getDefaultLocalApiUrl()))}
-                    onChange={(e) => setLocalPortDraft(e.target.value)}
-                    onBlur={() => commitLocalPort(localPortDraft)}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter") return;
-                      (e.target as HTMLInputElement).blur();
-                    }}
-                    aria-label="Local API port"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {LOCAL_API_PORT_PRESETS.map((preset) => {
-                    const active = getLocalApiPort(settings.localApiUrl) === preset.port;
-                    return (
-                      <Button
-                        key={preset.port}
-                        type="button"
-                        size="sm"
-                        variant={active ? "default" : "outline"}
-                        className="h-7 text-[11px]"
-                        onClick={() => {
-                          setLocalPortDraft(String(preset.port));
-                          commitLocalPort(String(preset.port));
-                        }}
-                      >
-                        {preset.label}
-                      </Button>
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Target: {settings.localApiUrl || getDefaultLocalApiUrl()}
-                </p>
-              </div>
-            ) : null}
-            <p className="text-[11px] text-muted-foreground">
-              Active: {activeBase}
-              {remoteBase ? ` · Remote default: ${remoteBase}` : null}
-              {healthLabel ? ` · ${healthLabel}` : null}
-            </p>
-          </section>
-
           <section className="space-y-3">
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               Visible favourites
@@ -377,8 +245,16 @@ export function SettingsSheet({
             )}
             <div className="flex flex-col gap-2">
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
-                <Input placeholder="example.com" value={url} onChange={(e) => setUrl(e.target.value)} />
+                <Input
+                  placeholder="Name (optional)"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+                <Input
+                  placeholder="example.com"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                />
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Select value={category} onValueChange={(v) => setCategory(v as FavoriteCategory)}>
@@ -402,101 +278,62 @@ export function SettingsSheet({
             <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
               GitHub watchlist
             </Label>
-            {localIntegrations ? (
-              <>
-                <p className="text-[11px] text-muted-foreground">
-                  Up to 4 repositories. Org and token stay on the server.
-                </p>
-                <ul className="space-y-2">
-                  {githubRepos.map((repo) => (
-                    <li
-                      key={repo.id}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border bg-glass px-3 py-2"
+            <p className="text-[11px] text-muted-foreground">
+              Up to {MAX_REPOSITORIES} public repositories, read straight from GitHub.
+            </p>
+            <ul className="space-y-2">
+              {githubRepos.map((repo) => (
+                <li
+                  key={repo.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-glass-border bg-glass px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm">{repo.name}</p>
+                    <p className="truncate text-[10px] text-muted-foreground/70">
+                      {repo.enabled ? "Watching" : "Paused"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Switch
+                      checked={repo.enabled}
+                      onCheckedChange={(checked) =>
+                        updateGithubRepo.mutate({ id: repo.id, patch: { enabled: checked } })
+                      }
+                      aria-label={repo.enabled ? "Pause repository" : "Watch repository"}
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Remove repository"
+                      onClick={() => removeGithubRepo.mutate(repo.id)}
                     >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm">{repo.name}</p>
-                        <p className="truncate text-[10px] text-muted-foreground/70">
-                          {repo.enabled ? "Watching" : "Paused"}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Switch
-                          checked={repo.enabled}
-                          onCheckedChange={(checked) =>
-                            updateGithubRepo.mutate({ id: repo.id, patch: { enabled: checked } })
-                          }
-                          aria-label={repo.enabled ? "Pause repository" : "Watch repository"}
-                        />
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Remove repository"
-                          onClick={() => removeGithubRepo.mutate(repo.id)}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input
-                    placeholder="repository-name"
-                    value={repoName}
-                    onChange={(e) => setRepoName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") addGithubRepo();
-                    }}
-                    disabled={githubRepos.length >= 4 || createGithubRepo.isPending}
-                  />
-                  <Button
-                    onClick={addGithubRepo}
-                    disabled={!repoName.trim() || githubRepos.length >= 4 || createGithubRepo.isPending}
-                  >
-                    Add
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <p className="text-[11px] text-muted-foreground">
-                Requires local server. Enable &quot;Use local server&quot; above.
-              </p>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-              Calendar
-            </Label>
-            {localIntegrations ? (
-              calendarConnected ? (
-                <>
-                  <p className="text-sm text-foreground/90">Google Calendar</p>
-                  <p className="text-[11px] text-muted-foreground">Connected</p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => disconnectCalendar.mutate()}
-                    disabled={disconnectCalendar.isPending}
-                  >
-                    Disconnect
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p className="text-[11px] text-muted-foreground">
-                    Connect your Google Calendar
-                  </p>
-                  <Button type="button" onClick={() => connectGoogleCalendar()}>
-                    Connect Google Calendar
-                  </Button>
-                </>
-              )
-            ) : (
-              <p className="text-[11px] text-muted-foreground">
-                Requires local server. Enable &quot;Use local server&quot; above.
-              </p>
-            )}
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                placeholder="owner/repository"
+                value={repoName}
+                onChange={(e) => setRepoName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addGithubRepo();
+                }}
+                disabled={githubRepos.length >= MAX_REPOSITORIES || createGithubRepo.isPending}
+              />
+              <Button
+                onClick={addGithubRepo}
+                disabled={
+                  !repoName.trim() ||
+                  githubRepos.length >= MAX_REPOSITORIES ||
+                  createGithubRepo.isPending
+                }
+              >
+                Add
+              </Button>
+            </div>
           </section>
 
           <section className="space-y-3">
@@ -525,14 +362,18 @@ export function SettingsSheet({
               Wallpaper
             </Label>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" onClick={() => wallpaperInputRef.current?.click()}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => wallpaperInputRef.current?.click()}
+              >
                 Upload image
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setActiveWallpaper.mutate(null)}
-                disabled={setActiveWallpaper.isPending}
+                onClick={() => resetWallpaper.mutate()}
+                disabled={resetWallpaper.isPending}
               >
                 Reset to default
               </Button>
@@ -551,7 +392,7 @@ export function SettingsSheet({
               {settings.activeWallpaperId
                 ? "Using a custom uploaded wallpaper."
                 : `Using built-in wallpaper (${defaultWallpaperPath}).`}{" "}
-              Uploads up to 5 MB are stored on the server and sync across browsers.
+              Uploads up to 5 MB are stored in this browser.
             </p>
           </section>
 
@@ -571,7 +412,11 @@ export function SettingsSheet({
                 className="size-10 rounded-full border border-glass-border object-cover"
               />
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="secondary" onClick={() => avatarInputRef.current?.click()}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => avatarInputRef.current?.click()}
+                >
                   Upload avatar
                 </Button>
                 <Button
@@ -612,6 +457,38 @@ export function SettingsSheet({
                 />
               </div>
             ))}
+          </section>
+
+          <section className="space-y-3">
+            <Label className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+              Backup
+            </Label>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={exportBackup}>
+                Export
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => backupInputRef.current?.click()}
+              >
+                Import
+              </Button>
+            </div>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept="application/json,.json"
+              aria-label="Backup file"
+              className="hidden"
+              onChange={(e) => {
+                void handleImport(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Covers favourites and the GitHub watchlist. Importing replaces both.
+            </p>
           </section>
         </div>
       </SheetContent>

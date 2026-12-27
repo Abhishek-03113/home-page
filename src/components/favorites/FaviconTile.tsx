@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { EyeOff, MoreVertical, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
@@ -5,7 +6,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useFavicon } from "@/queries/favicon";
 import { useFavoriteMutations, type Favorite } from "@/queries/favorites";
 
 function initials(fav: Favorite) {
@@ -14,16 +14,33 @@ function initials(fav: Favorite) {
   return fav.title.slice(0, 2).toUpperCase();
 }
 
+function faviconUrl(pageUrl: string): string | null {
+  try {
+    return new URL("/favicon.ico", pageUrl).href;
+  } catch {
+    return null;
+  }
+}
+
 export function FaviconTile({ favorite }: { favorite: Favorite }) {
-  const { data: iconSrc, isError } = useFavicon(favorite.url);
+  // Ask the site itself, not a third-party icon service that would see every favourite.
+  const iconSrc = faviconUrl(favorite.url);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const { update, remove } = useFavoriteMutations();
 
   return (
     <div className="ap3x-fav-tile-wrap">
       <a href={favorite.url} title={favorite.title} className="ap3x-fav-tile group">
         <span className="ap3x-fav-icon-wrap">
-          {iconSrc && !isError ? (
-            <img src={iconSrc} alt="" loading="lazy" className="ap3x-fav-icon" />
+          {iconSrc && iconSrc !== failedSrc ? (
+            <img
+              src={iconSrc}
+              alt=""
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="ap3x-fav-icon"
+              onError={() => setFailedSrc(iconSrc)}
+            />
           ) : (
             <span className="ap3x-fav-initials">{initials(favorite)}</span>
           )}

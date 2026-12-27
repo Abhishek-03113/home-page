@@ -1,21 +1,36 @@
 const PREFIX = "ap3x:";
 
-export function readJSON<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
+function read(key: string): unknown {
+  if (typeof window === "undefined") return undefined;
   try {
     const raw = window.localStorage.getItem(PREFIX + key);
-    if (!raw) return fallback;
-    return { ...fallback, ...(JSON.parse(raw) as object) } as T;
+    return raw ? JSON.parse(raw) : undefined;
   } catch {
-    return fallback;
+    return undefined;
   }
 }
 
+export function readJSON<T>(key: string, fallback: T): T {
+  const stored = read(key);
+  return stored && typeof stored === "object" ? ({ ...fallback, ...stored } as T) : fallback;
+}
+
+export function readList<T>(key: string, fallback: T[]): T[] {
+  const stored = read(key);
+  return Array.isArray(stored) ? (stored as T[]) : fallback;
+}
+
+/** Best effort: preferences keep working in memory when storage is unavailable. */
 export function writeJSON(key: string, value: unknown) {
-  if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    writeList(key, value);
   } catch {
-    /* storage unavailable — the app still works in-memory */
+    /* storage unavailable or full */
   }
+}
+
+/** Throws when the browser refuses the write, so callers can tell the user. */
+export function writeList(key: string, value: unknown) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
 }

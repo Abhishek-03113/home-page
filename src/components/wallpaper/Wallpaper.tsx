@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
-import { resolveWallpaperSrc } from "@/queries/wallpapers";
-import { useSettings } from "@/state/settings";
+import { useWallpaperBlob } from "@/queries/wallpapers";
+import { defaultWallpaperPath, useSettings } from "@/state/settings";
 
 export function Wallpaper() {
   const { activeWallpaperId } = useSettings();
-  const [failed, setFailed] = useState(false);
-  const src = failed ? "/assets/ap3x-wallpaper.png" : resolveWallpaperSrc(activeWallpaperId);
+  const { data: blob } = useWallpaperBlob(activeWallpaperId);
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    setFailed(false);
-  }, [activeWallpaperId]);
+    if (!blob) {
+      setObjectUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    setObjectUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+
+  const src = objectUrl ?? defaultWallpaperPath;
 
   return (
     <div className="absolute inset-0 z-0">
@@ -23,9 +31,6 @@ export function Wallpaper() {
         decoding="async"
         fetchPriority="low"
         className="size-full scale-105 object-cover opacity-40"
-        onError={() => {
-          if (!failed) setFailed(true);
-        }}
       />
       <div className="absolute inset-0 bg-gradient-to-tr from-background via-transparent to-accent/10" />
     </div>

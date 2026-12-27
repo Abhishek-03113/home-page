@@ -8,9 +8,7 @@ RUN npm install --no-audit --no-fund
 
 COPY . .
 
-ARG VITE_API_URL=
-ENV VITE_API_URL=$VITE_API_URL \
-    NITRO_PRESET=node_server
+ENV NITRO_PRESET=node_server
 
 RUN npm run build && npm cache clean --force
 

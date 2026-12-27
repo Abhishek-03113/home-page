@@ -1,26 +1,20 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { apiGet } from "@/lib/api";
-import { useSettings } from "@/state/settings";
-
-export type SignalSeverity = "info" | "success" | "warning" | "error";
+import { fetchGithub, fetchHackerNews } from "@/lib/signal-sources";
+import { readRepositories } from "@/queries/github-repositories";
 
 export type Signal = {
   id: string;
   source: string;
-  type: string;
   title: string;
-  description?: string;
   timestamp: string;
-  severity?: SignalSeverity;
   metadata?: Record<string, unknown>;
   url?: string;
 };
 
-export type SignalFilter = "all" | "google_calendar" | "github" | "hacker_news";
+export type SignalFilter = "all" | "github" | "hacker_news";
 
 /** Section order on the All feed. */
-export const ALL_SECTION_ORDER = ["google_calendar", "github", "hacker_news"] as const;
-export type AllSectionSource = (typeof ALL_SECTION_ORDER)[number];
+export const ALL_SECTION_ORDER = ["github", "hacker_news"] as const;
 
 export type SignalsPage = {
   signals: Signal[];
@@ -32,40 +26,26 @@ export const PAGE_SIZE = 10;
 
 export const signalsQueryKey = ["signals"] as const;
 
-export function signalsInfiniteQueryKey(
-  filter: SignalFilter,
-  apiTarget: "local" | "remote" = "remote",
-) {
-  return [...signalsQueryKey, "infinite", filter, apiTarget] as const;
-}
+async function fetchSignals(filter: SignalFilter, offset: number): Promise<SignalsPage> {
+  if (filter === "hacker_news") return fetchHackerNews(offset, PAGE_SIZE);
 
-function sourceParam(filter: SignalFilter): string | undefined {
-  if (filter === "all") return undefined;
-  return filter;
+  if (filter === "github") {
+    const signals = await fetchGithub(readRepositories());
+    return { signals, total: signals.length, hasMore: false };
+  }
+
+  // GitHub leads the first page only. If it is down, Hacker News still shows.
+  const [github, news] = await Promise.all([
+    offset === 0 ? fetchGithub(readRepositories()).catch(() => []) : [],
+    fetchHackerNews(offset, PAGE_SIZE),
+  ]);
+  return { ...news, signals: [...github, ...news.signals], total: github.length + news.total };
 }
 
 export function useInfiniteSignals(filter: SignalFilter = "all") {
-  const { useLocalApi } = useSettings();
-  const apiTarget = useLocalApi ? "local" : "remote";
   return useInfiniteQuery({
-    queryKey: signalsInfiniteQueryKey(filter, apiTarget),
-    queryFn: async ({ pageParam }): Promise<SignalsPage> => {
-      const params = new URLSearchParams({
-        limit: String(PAGE_SIZE),
-        offset: String(pageParam),
-      });
-      const source = sourceParam(filter);
-      if (source) params.set("source", source);
-
-      const data = await apiGet<SignalsPage>(`/api/signals?${params}`);
-      return (
-        data ?? {
-          signals: [],
-          total: 0,
-          hasMore: false,
-        }
-      );
-    },
+    queryKey: [...signalsQueryKey, filter] as const,
+    queryFn: ({ pageParam }) => fetchSignals(filter, pageParam),
     initialPageParam: 0,
     getNextPageParam: (lastPage, _pages, lastPageParam) =>
       lastPage.hasMore ? lastPageParam + PAGE_SIZE : undefined,
@@ -173,23 +153,7 @@ export function signalActionsStatus(signal: Signal): string | undefined {
   return typeof status === "string" ? status : undefined;
 }
 
-export function signalDeploymentUrl(signal: Signal): string | undefined {
-  const url = metadataObject(signal, "deployment")?.["url"];
-  return typeof url === "string" && url.length > 0 ? url : undefined;
-}
-
-export function signalDeploymentStatus(signal: Signal): string | undefined {
-  const status = metadataObject(signal, "deployment")?.["status"];
-  return typeof status === "string" ? status : undefined;
-}
-
-export function signalDeploymentEnvironment(signal: Signal): string | undefined {
-  const environment = metadataObject(signal, "deployment")?.["environment"];
-  return typeof environment === "string" && environment.length > 0 ? environment : undefined;
-}
-
 export function signalSectionLabel(source: string): string {
-  if (source === "google_calendar") return "Today";
   if (source === "github") return "GitHub";
   if (source === "hacker_news") return "Hacker News";
   return source;
@@ -198,7 +162,6 @@ export function signalSectionLabel(source: string): string {
 export function signalSourceLabel(source: string): string {
   if (source === "hacker_news") return "HN";
   if (source === "github") return "GitHub";
-  if (source === "google_calendar") return "Calendar";
   return source;
 }
 
@@ -210,85 +173,3 @@ export function actionsStatusLabel(status: string): string {
   if (status === "cancelled") return "Actions cancelled";
   return "Actions";
 }
-
-export function deploymentStatusLabel(status: string, environment?: string): string {
-  let label = "Deployment";
-  if (status === "success") label = "Deployed";
-  else if (status === "failure") label = "Deploy failed";
-  else if (status === "in_progress") label = "Deploying";
-  else if (status === "queued") label = "Deploy queued";
-  else if (status === "inactive") label = "Deploy inactive";
-
-  if (environment) return `${label} · ${environment}`;
-  return label;
-}
-
-export function isCalendarCall(signal: Signal): boolean {
-  return signal.source === "google_calendar";
-}
-
-export function signalEndTime(signal: Signal): string | undefined {
-  const value = signal.metadata?.["endTime"];
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-export function signalDurationMinutes(signal: Signal): number | undefined {
-  const value = signal.metadata?.["durationMinutes"];
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-export function signalConferenceType(signal: Signal): string | undefined {
-  const value = signal.metadata?.["conferenceType"];
-  return typeof value === "string" ? value : undefined;
-}
-
-export function formatSignalClockTime(iso: string): string {
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return "";
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
-}
-
-export function formatDurationMinutes(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const rem = minutes % 60;
-  if (rem === 0) return hours === 1 ? "1 hr" : `${hours} hr`;
-  return `${hours} hr ${rem} min`;
-}
-
-export function formatEndsIn(endIso: string, nowMs: number): string | undefined {
-  const end = new Date(endIso).getTime();
-  if (!Number.isFinite(end)) return undefined;
-  const remaining = Math.max(0, Math.round((end - nowMs) / 60_000));
-  if (remaining <= 0) return "Ending now";
-  return `Ends in ${formatDurationMinutes(remaining)}`;
-}
-
-export function formatStartsIn(startIso: string, nowMs: number): string | undefined {
-  const start = new Date(startIso).getTime();
-  if (!Number.isFinite(start)) return undefined;
-  const remaining = Math.max(0, Math.round((start - nowMs) / 60_000));
-  if (remaining <= 0) return "Starting now";
-  return `NEXT · ${formatDurationMinutes(remaining)}`;
-}
-
-export type CalendarCallState = "now" | "next" | "later" | "past";
-
-export function calendarCallState(
-  signal: Signal,
-  nowMs: number,
-  nextId: string | undefined,
-): CalendarCallState {
-  const start = new Date(signal.timestamp).getTime();
-  const endIso = signalEndTime(signal);
-  const end = endIso ? new Date(endIso).getTime() : start + 60 * 60 * 1000;
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return "later";
-  if (start <= nowMs && nowMs < end) return "now";
-  if (end <= nowMs) return "past";
-  if (nextId && signal.id === nextId) return "next";
-  return "later";
-}
-

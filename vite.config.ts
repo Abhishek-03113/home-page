@@ -32,8 +32,7 @@ function withoutTsconfigPathsPlugin(plugins: PluginOption[] | undefined): Plugin
           plugin &&
           typeof plugin === "object" &&
           "name" in plugin &&
-          (plugin.name === "vite-tsconfig-paths" ||
-            plugin.name === "vite-plugin-tsconfig-paths")
+          (plugin.name === "vite-tsconfig-paths" || plugin.name === "vite-plugin-tsconfig-paths")
         ),
     );
 }
@@ -43,14 +42,5 @@ export default async (env: ConfigEnv): Promise<UserConfig> => {
   return {
     ...config,
     plugins: withoutTsconfigPathsPlugin(config.plugins),
-    server: {
-      ...config.server,
-      proxy: {
-        "/api": {
-          target: "http://localhost:8787",
-          changeOrigin: true,
-        },
-      },
-    },
   };
 };

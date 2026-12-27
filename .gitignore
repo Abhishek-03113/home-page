@@ -20,13 +20,9 @@ dist-ssr
 
 # Env / secrets
 .env
-server/.env
 
-# Companion API
-server/node_modules
-data/*
-!data/.gitkeep
-
+# Database left by the retired companion API
+/data/
 # Backups / OS junk
 *.bak
 *.corrupt.bak

@@ -5,28 +5,14 @@ import { Wallpaper } from "@/components/wallpaper/Wallpaper";
 import { SpotlightSearch } from "@/components/search/SpotlightSearch";
 import { SettingsSheet } from "@/components/shell/SettingsSheet";
 import { PanelRail, PanelRestore } from "@/components/shell/PanelRail";
-import { migrateClientPersistence } from "@/lib/client-migration";
-import { hasApi } from "@/lib/api";
-import {
-  hydrateSettings,
-  useSettings,
-  defaultAvatarPath,
-  updateSettings,
-  getSettings,
-} from "@/state/settings";
-import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { favoritesQueryKey } from "@/queries/favorites";
-import { calendarStatusQueryKey } from "@/queries/calendar";
-import { signalsQueryKey } from "@/queries/signals";
-import { syncActiveWallpaperFromServer } from "@/queries/wallpapers";
+import { hydrateSettings, useSettings, defaultAvatarPath, updateSettings } from "@/state/settings";
 import { clampPanelWidth } from "@/hooks/use-resizable-panel";
 import { widgetsForSlot } from "@/widgets/registry";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 const title = "AP3X Workspace";
 const description =
-  "A local-first new-tab homepage: clock, calendar, favourite sites, spotlight search and a pluggable signal feed on a liquid-glass surface.";
+  "A local-first new-tab homepage: clock, favourite sites, spotlight search and a pluggable signal feed on a liquid-glass surface.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -56,47 +42,7 @@ function Index() {
     rightPanelHidden,
   } = useSettings();
 
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    hydrateSettings();
-    if (!hasApi()) return;
-
-    void (async () => {
-      await migrateClientPersistence((id) => {
-        updateSettings({ activeWallpaperId: id });
-      });
-      await syncActiveWallpaperFromServer(getSettings().activeWallpaperId);
-      void queryClient.invalidateQueries({ queryKey: favoritesQueryKey });
-    })();
-  }, [queryClient]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const calendar = params.get("calendar");
-    if (!calendar) return;
-
-    const reason = params.get("reason");
-    params.delete("calendar");
-    params.delete("reason");
-    const next = params.toString();
-    const path = `${window.location.pathname}${next ? `?${next}` : ""}${window.location.hash}`;
-    window.history.replaceState({}, "", path);
-
-    if (calendar === "connected") {
-      toast.success("Google Calendar connected");
-      void queryClient.invalidateQueries({ queryKey: calendarStatusQueryKey });
-      void queryClient.invalidateQueries({ queryKey: signalsQueryKey });
-      return;
-    }
-
-    const message =
-      reason === "cancelled"
-        ? "Google Calendar connection cancelled"
-        : "Could not connect Google Calendar";
-    toast.error(message);
-  }, [queryClient]);
+  useEffect(() => hydrateSettings(), []);
 
   const ctx = { openSettings: () => setSettingsOpen(true) };
   const left = widgetsForSlot("left", widgets);
@@ -115,18 +61,8 @@ function Index() {
 
     const clamp = () => {
       const w = layoutRef.current!.clientWidth;
-      const nextLeft = clampPanelWidth(
-        leftPanelWidth,
-        w,
-        rightPanelWidth,
-        rightVisible,
-      );
-      const nextRight = clampPanelWidth(
-        rightPanelWidth,
-        w,
-        leftPanelWidth,
-        leftVisible,
-      );
+      const nextLeft = clampPanelWidth(leftPanelWidth, w, rightPanelWidth, rightVisible);
+      const nextRight = clampPanelWidth(rightPanelWidth, w, leftPanelWidth, leftVisible);
       if (nextLeft !== leftPanelWidth || nextRight !== rightPanelWidth) {
         updateSettings({ leftPanelWidth: nextLeft, rightPanelWidth: nextRight });
       }
@@ -154,7 +90,10 @@ function Index() {
           <PanelRestore side="left" onRestore={() => updateSettings({ leftPanelHidden: false })} />
         )}
         {!isMobile && rightPanelHidden && right.length > 0 && (
-          <PanelRestore side="right" onRestore={() => updateSettings({ rightPanelHidden: false })} />
+          <PanelRestore
+            side="right"
+            onRestore={() => updateSettings({ rightPanelHidden: false })}
+          />
         )}
 
         {/* Mobile / tablet: stacked left panel */}
